@@ -1,0 +1,22 @@
+import express from "express";
+import { createServer } from "node:http";
+import { resolve } from "node:path";
+import { app } from "./app.ts";
+import { AI_TRIAL, APP_URL, PROD } from "./config.ts";
+import { openDatabase } from "./mongo.ts";
+
+const PORT = Number(process.env.PORT || 3000);
+await openDatabase();
+if (AI_TRIAL) console.warn("Uwaga: to próbne API NVIDIA. Regulamin pozwala tylko na testy i zakazuje danych osobowych i zdrowotnych, więc pisz wyłącznie zmyślone rzeczy.");
+const server = createServer(app);
+if (PROD) {
+  const dist = resolve("dist");
+  app.use(express.static(dist, { index: false, maxAge: "1h" }));
+  app.use((_req, res) => { res.sendFile(resolve(dist, "index.html")); });
+} else {
+  const { createServer: createVite } = await import("vite");
+  const vite = await createVite({ server: { middlewareMode: true, hmr: { server } }, appType: "spa" });
+  app.use(vite.middlewares);
+}
+// Lokalnie nasłuchujemy tylko na tym komputerze, bo działa konto testowe.
+server.listen(PORT, PROD ? process.env.HOST || "0.0.0.0" : "127.0.0.1", () => console.log(`Luna działa: ${APP_URL}`));

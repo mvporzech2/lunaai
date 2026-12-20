@@ -1,0 +1,31 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "luna",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "atrapa-ai",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "test/fake-ai.ts"
+      ],
+      "port": 4010
+    },
+    {
+      "name": "luna-atrapa",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--env-file=test/fake.env",
+        "server/index.ts"
+      ],
+      "port": 3100
+    }
+  ]
+}

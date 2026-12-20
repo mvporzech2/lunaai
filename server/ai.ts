@@ -1,0 +1,323 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import OpenAI from "openai";
+import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/resources/chat/completions";
+import { z } from "zod";
+import * as db from "./db.ts";
+import { appData, notesPrompt, systemPrompt } from "./prompts.ts";
+import { CATEGORIES, RELATIONSHIPS, type ChatAction, type ChatMeta, type Message, type SupportKind } from "../shared/types.ts";
+import { addDays, diffDays, isDate } from "../shared/cycle.ts";
+import { cleanTags, LOG_GROUPS, type LogGroup } from "../shared/log.ts";
+import { cleanLook, LOOK, LOOK_KEYS, lookLabel } from "../shared/look.ts";
+import { AI_MODEL, AI_URL } from "./config.ts";
+
+// Luna 3.5 to nazwa w aplikacji; działa na NVIDIA Nemotron 3.5 Super VL 120B A12B (API zgodne z OpenAI).
+export const HISTORY = 30;
+const NOTE_STEPS = 4;
+let client: OpenAI | undefined;
+
+export type ChatEvents = { text(delta: string): void; action(a: ChatAction): void; support(k: SupportKind): void };
+type Tool = { spec: ChatCompletionTool; run(args: string): Promise<string> };
+/** Opis narzędzia dla modelu i sprawdzenie argumentów przed wykonaniem. */
+function tool<S extends z.ZodType>(t: { name: string; description: string; inputSchema: S; run: (i: z.output<S>) => Promise<string> }): Tool {
+  const { $schema: _, ...parameters } = z.toJSONSchema(t.inputSchema, { io: "input" });
+  return {
+    spec: { type: "function", function: { name: t.name, description: t.description, parameters } },
+    run: async (args) => {
+      const input = t.inputSchema.safeParse(JSON.parse(args || "{}"));
+      if (!input.success) throw new Error(`Błędne argumenty: ${input.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
+      return t.run(input.data);
+    },
+  };
+}
+const keys = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
+const short = (max: number) => z.string().trim().min(1).max(max);
+
+export async function buildTools(uid: string, today: string, emit: Pick<ChatEvents, "action" | "support">): Promise<Tool[]> {
+  const user = await db.getUser(uid);
+  const personId = async (name?: string) => {
+    if (!name) return null;
+    const p = await db.findPerson(uid, name);
+    if (!p) throw new Error(`Nie ma osoby „${name}”. Najpierw użyj save_person.`);
+    return p._id;
+  };
+  const tools: Tool[] = [
+    tool({
+      name: "save_person",
+      description: "Dodaje bliską osobę użytkownika do zakładki Informacje albo aktualizuje istniejącą (dopasowanie po imieniu).",
+      inputSchema: z.object({
+        name: short(60).describe("Imię albo określenie, gdy imię nie jest znane, np. „Chłopak”"),
+        relation: short(60).describe("Kim jest dla użytkownika, np. chłopak, mama, przyjaciółka, sympatia"),
+        summary: z.string().trim().max(400).optional().describe("Jedno lub dwa zdania o tej osobie i relacji"),
+        previous_name: z.string().max(60).optional().describe("Dotychczasowa nazwa w notatkach, jeśli się zmienia"),
+      }),
+      run: async (i) => {
+        await db.savePerson(uid, { name: i.name, relation: i.relation, summary: i.summary, previousName: i.previous_name });
+        emit.action({ kind: "person", text: `${i.name} (${i.relation})` });
+        return "Zapisano.";
+      },
+    }),
+    tool({
+      name: "save_fact",
+      description: "Zapisuje lub aktualizuje jedną informację o użytkowniku (bez person) albo o zapisanej osobie (z person). Ta sama etykieta nadpisuje poprzednią wartość.",
+      inputSchema: z.object({
+        person: z.string().max(60).optional().describe("Imię osoby z notatek; pomiń, gdy informacja dotyczy użytkownika"),
+        category: z.enum(keys(CATEGORIES)), label: short(60), value: short(400),
+      }),
+      run: async (i) => {
+        await db.saveFact(uid, { personId: await personId(i.person), category: i.category, label: i.label, value: i.value });
+        emit.action({ kind: "note", text: `${i.person ? `${i.person}: ` : ""}${i.label}` });
+        return "Zapisano.";
+      },
+    }),
+    tool({
+      name: "forget",
+      description: "Usuwa z notatek jedną informację (label, opcjonalnie person) albo całą osobę (samo person), gdy jest nieaktualna lub użytkownik o to prosi.",
+      inputSchema: z.object({ person: z.string().max(60).optional(), label: z.string().max(60).optional() }),
+      run: async (i) => {
+        const id = await personId(i.person);
+        const done = i.label ? await db.forgetFact(uid, id, i.label) : id != null && await db.deletePerson(uid, id);
+        if (!done) throw new Error("Nie znaleziono takiej notatki.");
+        emit.action({ kind: "note", text: `Usunięto: ${i.label ?? i.person}` });
+        return "Usunięto.";
+      },
+    }),
+    tool({
+      name: "update_profile",
+      description: "Aktualizuje profil użytkownika, gdy powie o zmianie statusu związku, wzrostu lub imienia.",
+      inputSchema: z.object({
+        name: short(40).optional(), height_cm: z.number().int().min(80).max(250).optional(),
+        relationship_status: z.enum(keys(RELATIONSHIPS)).optional(),
+      }),
+      run: async (i) => {
+        await db.updateProfile(uid, { name: i.name, height: i.height_cm, relationship: i.relationship_status });
+        emit.action({ kind: "profile", text: "Profil zaktualizowany" });
+        return "Zapisano.";
+      },
+    }),
+    tool({
+      name: "update_appearance",
+      description: "Zmienia wygląd postaci 3D użytkownika w zakładce Informacje. Podaj tylko cechy, które użytkownik właśnie opisał.",
+      inputSchema: z.object({ whose, ...Object.fromEntries(LOOK_KEYS.map((k) => [k, z.enum(keys(LOOK[k].options)).optional()
+        .describe(`${LOOK[k].label}: ${keys(LOOK[k].options).map((o) => `${o} = ${lookLabel(k, o)}`).join(", ")}`)])) }),
+      run: async (i) => {
+        if (i.whose !== "user") return NOT_USER;
+        const look = cleanLook(i);
+        if (!LOOK_KEYS.some((k) => look[k])) throw new Error("Nie podano żadnej cechy wyglądu.");
+        const now = (await db.getUser(uid)).look ?? {};
+        const changed = LOOK_KEYS.filter((k) => look[k] && look[k] !== now[k]);
+        if (!changed.length) return "Postać już tak wygląda.";
+        await db.updateLook(uid, look);
+        for (const k of changed) emit.action({ kind: "look", text: `${LOOK[k].label}: ${lookLabel(k, look[k]!)}` });
+        return "Postać zmieniona.";
+      },
+    }),
+    tool({
+      name: "show_support",
+      description: "Pokazuje kartę z polskimi numerami pomocy. crisis: kryzys emocjonalny, myśli samobójcze, samookaleczanie. violence: przemoc, wykorzystywanie, szantaż. emergency: bezpośrednie zagrożenie życia.",
+      inputSchema: z.object({ kind: z.enum(["crisis", "violence", "emergency"]) }),
+      run: async (i) => { emit.support(i.kind); return "Karta jest widoczna."; },
+    }),
+  ];
+  if (!db.isMinor(user)) {
+    tools.push(tool({
+      name: "set_teen_mode",
+      description: "Włącza na stałe tryb dla osób poniżej 18 lat. Tylko gdy użytkownik wiarygodnie ujawnił, że jest niepełnoletni.",
+      inputSchema: z.object({}),
+      run: async () => {
+        await db.setTeenFlag(uid);
+        emit.action({ kind: "profile", text: "Włączono tryb dla nastolatków" });
+        return "Włączono. Od teraz rozmawiaj jak z osobą niepełnoletnią: cieplej, prościej i ostrożniej, a o seksualności wyłącznie edukacyjnie.";
+      },
+    }));
+  }
+  if (!db.hasHealth(user)) return tools;
+
+  const date = z.string().refine(isDate, "Data musi mieć format RRRR-MM-DD").describe("RRRR-MM-DD");
+  const pretty = (d: string) => new Intl.DateTimeFormat("pl", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(d));
+  const adult = !db.isMinor(user);
+  const groups = keys(LOG_GROUPS).filter((g) => adult || !LOG_GROUPS[g].adult);
+  tools.push(
+    tool({
+      name: "log_period_start",
+      description: "Zapisuje w kalendarzu pierwszy dzień okresu. Data bliska już zapisanemu okresowi poprawia jego początek.",
+      inputSchema: z.object({ whose, date }),
+      run: async (i) => {
+        if (i.whose !== "user") return NOT_USER;
+        if ((await db.listPeriods(uid)).some((p) => p.start === i.date)) return "Ten początek jest już zapisany.";
+        await db.startPeriod(uid, i.date, today);
+        emit.action({ kind: "health", text: `Początek okresu: ${pretty(i.date)}` });
+        return "Zapisano w kalendarzu.";
+      },
+    }),
+    tool({
+      name: "log_period_end",
+      description: "Zapisuje ostatni dzień okresu.",
+      inputSchema: z.object({ whose, date }),
+      run: async (i) => {
+        if (i.whose !== "user") return NOT_USER;
+        try { await db.endPeriod(uid, i.date, today); }
+        catch (e) { emit.action({ kind: "health", text: "Dodaj początek okresu w Zdrowiu" }); throw e; }
+        emit.action({ kind: "health", text: `Koniec okresu: ${pretty(i.date)}` });
+        return "Zapisano w kalendarzu.";
+      },
+    }),
+    tool({
+      name: "remove_period",
+      description: "Usuwa z kalendarza okres obejmujący podaną datę, gdy wpis był pomyłką.",
+      inputSchema: z.object({ date }),
+      run: async (i) => {
+        if (!await db.removePeriod(uid, i.date)) throw new Error("Nie ma okresu w tym terminie.");
+        emit.action({ kind: "health", text: "Usunięto okres z kalendarza" });
+        return "Usunięto.";
+      },
+    }),
+    tool({
+      name: "log_symptoms",
+      description: `Dopisuje do dziennika dnia objawy i samopoczucie. Dozwolone wartości tags: ${groups
+        .map((g) => `${g}: ${Object.entries(LOG_GROUPS[g].options).map(([k, l]) => `${k} (${l})`).join(", ")}`).join("; ")}.`,
+      inputSchema: z.object({
+        whose, date, note: z.string().max(500).optional(),
+        tags: z.object(Object.fromEntries(groups.map((g) => [g, z.array(z.enum(keys(LOG_GROUPS[g].options))).optional()]))),
+      }),
+      run: async (i) => {
+        if (i.whose !== "user") return NOT_USER;
+        if (i.date > today || diffDays(today, i.date) > 3650) throw new Error("Data musi być dzisiejsza lub przeszła.");
+        const log = await db.getLog(uid, i.date);
+        const added = cleanTags(i.tags, adult);
+        for (const g of Object.keys(added) as LogGroup[]) {
+          log.tags[g] = LOG_GROUPS[g].multi ? [...new Set([...(log.tags[g] ?? []), ...added[g]!])] : added[g];
+        }
+        if (i.note) log.note = [log.note, i.note].filter(Boolean).join("\n").slice(0, 1000);
+        await db.saveLog(uid, log);
+        emit.action({ kind: "health", text: `Dziennik: ${i.date === today ? "dziś" : i.date === addDays(today, -1) ? "wczoraj" : pretty(i.date)}` });
+        return "Zapisano w dzienniku.";
+      },
+    }),
+  );
+  return tools;
+}
+
+/** Model musi nazwać, o kim mowa. Dzięki temu okres siostry nie trafi do kalendarza użytkowniczki. */
+const whose = z.enum(["user", "someone_else"]).describe("Kogo dotyczy informacja: user = osoba, która pisze; someone_else = siostra, koleżanka, mama, ktokolwiek inny");
+const NOT_USER = "Pominięto: to dotyczy innej osoby. Nic więcej nie rób.";
+
+/** Błąd z komunikatem, który można pokazać użytkownikowi. */
+export class ChatFailure extends Error {}
+
+function explain(e: unknown): ChatFailure {
+  if (e instanceof OpenAI.AuthenticationError || e instanceof OpenAI.PermissionDeniedError) return new ChatFailure("Luna nie jest połączona. Sprawdź klucz NVIDIA_API_KEY w pliku .env.");
+  if (e instanceof OpenAI.RateLimitError) return new ChatFailure("Za dużo wiadomości naraz. Odczekaj chwilę i spróbuj ponownie.");
+  if (e instanceof OpenAI.APIConnectionError) return new ChatFailure("Nie udało się połączyć z Luną. Sprawdź internet i spróbuj ponownie.");
+  if (e instanceof OpenAI.APIError) return new ChatFailure("Serwery NVIDIA mają teraz awarię, więc Luna nie może odpowiedzieć. Twoja wiadomość czeka w polu, spróbuj ponownie za chwilę.");
+  return new ChatFailure("Coś poszło nie tak. Spróbuj ponownie.");
+}
+
+const RETRY_MS = Number(process.env.AI_RETRY_MS || 20_000);
+/** Serwery NVIDIA miewają krótkie awarie (500, 502, 503, 504). Ponawiamy przez ok. 20 s, zanim pokażemy błąd. */
+async function patiently<T>(signal: AbortSignal, request: () => Promise<T>): Promise<T> {
+  const until = Date.now() + RETRY_MS;
+  for (let attempt = 0; ; attempt++) {
+    try { return await request(); }
+    catch (e) {
+      const outage = e instanceof OpenAI.InternalServerError || (e instanceof OpenAI.APIConnectionError && !(e instanceof OpenAI.APIConnectionTimeoutError));
+      const wait = Math.min(300 * 1.5 ** attempt, 2500) * (0.75 + Math.random() / 2);
+      if (!outage || signal.aborted || Date.now() + wait > until) throw e;
+      await sleep(wait, undefined, { signal });
+    }
+  }
+}
+
+/** Przebieg notatek: model wybiera narzędzia, a my je wykonujemy. Ponawiamy tylko wtedy, gdy coś się nie zapisało. */
+async function takeNotes(ai: OpenAI, tools: Tool[], messages: ChatCompletionMessageParam[], signal: AbortSignal) {
+  for (let step = 0; step < NOTE_STEPS; step++) {
+    const { choices: [choice] } = await patiently(signal, () => ai.chat.completions.create({
+      model: AI_MODEL, messages, stream: false, max_tokens: 4096, reasoning_effort: "none", temperature: 0, tools: tools.map((t) => t.spec), tool_choice: "auto",
+    }, { signal, timeout: 15_000 }));
+    const calls = choice?.message.tool_calls?.filter((c) => c.type === "function") ?? [];
+    if (!calls.length) return;
+    if (choice.finish_reason === "length") throw new Error("ucięte argumenty narzędzia");
+    messages.push({ role: "assistant", content: choice.message.content || null, tool_calls: calls });
+    let failed = false;
+    // Po kolei: save_fact często zależy od save_person z tej samej odpowiedzi.
+    for (const c of calls) {
+      signal.throwIfAborted();
+      let content: string;
+      try {
+        const t = tools.find((x) => x.spec.type === "function" && x.spec.function.name === c.function.name);
+        if (!t) throw new Error("Nie ma takiego narzędzia.");
+        content = await t.run(c.function.arguments);
+      } catch (e) { failed = true; content = `BŁĄD, nic nie zapisano: ${e instanceof Error ? e.message : e}`; }
+      messages.push({ role: "tool", tool_call_id: c.id, content });
+    }
+    // Gdy nie udał się koniec okresu, nie pozwalamy zgadywać jego początku.
+    if (!failed || calls.every((c) => c.function.name === "log_period_end")) return;
+  }
+}
+
+export async function chat(user: db.User, history: Message[], today: string, events: ChatEvents, signal: AbortSignal): Promise<{ text: string; meta: ChatMeta }> {
+  const { NVIDIA_API_KEY } = process.env;
+  if (!NVIDIA_API_KEY) throw new ChatFailure("Luna nie jest połączona. Uzupełnij NVIDIA_API_KEY w pliku .env i uruchom aplikację ponownie.");
+  const ai = (client ??= new OpenAI({ apiKey: NVIDIA_API_KEY, baseURL: AI_URL, timeout: 60_000, maxRetries: 0 }));
+
+  let text = "";
+  const actions: ChatAction[] = [];
+  const meta: ChatMeta = { actions };
+  const push = (s: string) => { text += s; events.text(s); };
+  const action = (a: ChatAction) => {
+    if (actions.some((x) => x.text === a.text)) return;
+    actions.push(a);
+    events.action(a);
+  };
+  let notes: Promise<void> | undefined;
+
+  try {
+    const [tools, data] = await Promise.all([
+      buildTools(user._id, today, { action, support(k) { meta.support = k; events.support(k); } }), appData(user, today),
+    ]);
+    let recent = history.slice(-HISTORY);
+    while (recent.length > 1 && recent[0].role !== "user") recent = recent.slice(1);
+    const withData = (list: Message[]): ChatCompletionMessageParam[] => [
+      ...list.slice(0, -1).map((m) => ({ role: m.role, content: m.content })),
+      { role: "user", content: [{ type: "text", text: list.at(-1)!.content }, { type: "text", text: data }] },
+    ];
+    // O brakujący początek okresu pytamy tylko wtedy, gdy kod widzi, że go nie ma.
+    const ended = (t = "") => /(sko[nń]czy\S*.{0,20}okres|okres.{0,20}sko[nń]czy)/i.test(t);
+    const said = recent.filter((m) => m.role === "user").map((m) => m.content);
+    const noStart = db.hasHealth(user) && (ended(said.at(-1)) || ended(said.at(-2)))
+      && !(await db.listPeriods(user._id)).some((p) => diffDays(today, p.start) <= 14);
+    const ask = !noStart ? "" : ended(said.at(-1))
+      ? "\n\nJeśli w ostatniej wiadomości mowa o okresie samej użytkowniczki, odpowiedz jednym krótkim zdaniem i zapytaj: „A pamiętasz, kiedy się zaczął?”. Nie zgaduj daty i nie pisz o kalendarzu."
+      : "\n\nJeśli ostatnia wiadomość podaje termin, jest to POCZĄTEK okresu, o którego końcu użytkowniczka pisała wcześniej. Nie podawaj dat ani nie pisz o zapisywaniu, tylko krótko podziękuj i zapytaj, jak się czuje.";
+    // Odpowiedź i notatki idą równolegle. Błąd notatek nie psuje rozmowy, ale mówimy o nim wprost.
+    notes = takeNotes(ai, tools, [{ role: "system", content: notesPrompt(user) }, ...withData(recent.slice(-5))], signal).catch((e) => {
+      if (signal.aborted) return;
+      console.error("Błąd notatek:", e instanceof Error ? e.message : e);
+      action({ kind: "note", text: "Nie udało się zapisać notatek" });
+    });
+    // Bez fazy rozumowania odpowiedź zaczyna się od razu. Temperatura nie wpływa na szybkość, tylko na losowość.
+    const stream = await patiently(signal, () => ai.chat.completions.create({
+      model: AI_MODEL, messages: [{ role: "system", content: systemPrompt(user) + ask }, ...withData(recent)], stream: true,
+      max_tokens: 4096, reasoning_effort: "none", temperature: 0.5,
+    }, { signal }));
+    let finish = "";
+    for await (const chunk of stream) {
+      const choice = chunk.choices[0];
+      if (!choice) continue;
+      let part = choice.delta?.content ?? "";
+      if (!text) part = part.trimStart();
+      if (part) push(part);
+      if (choice.finish_reason) finish = choice.finish_reason;
+    }
+    if (!finish) throw new ChatFailure("Połączenie z Luną zostało przerwane. Spróbuj ponownie.");
+    if (finish === "content_filter") push(`${text ? "\n\n" : ""}W tym nie mogę pomóc, ale chętnie porozmawiam o czymś innym.`);
+    if (!text) throw new ChatFailure("Luna nie odpowiedziała. Spróbuj ponownie.");
+    await notes;
+  } catch (e) {
+    await notes;
+    if (signal.aborted) return { text, meta };
+    if (e instanceof ChatFailure) throw e;
+    console.error("Błąd AI:", e instanceof Error ? e.message : e);
+    throw explain(e);
+  }
+  return { text, meta };
+}

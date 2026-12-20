@@ -1,0 +1,235 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ArrowUp, HeartPulse, History, NotebookPen, Palette, Phone, Plus, Square, Trash2, UserRound, X } from "lucide-react";
+import Markdown from "react-markdown";
+import type { ChatAction, ChatMeta, Conversation, Me, Message, SupportKind } from "../shared/types.ts";
+import { api, message, streamChat } from "./api.ts";
+import { Orb, Page, useToast } from "./ui.tsx";
+
+type Item = { key: string; role: "user" | "assistant"; content: string; meta: ChatMeta };
+
+export function useChat(refreshMe: () => void) {
+  const toast = useToast();
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [current, setCurrent] = useState<string | null>(null);
+  const [items, setItems] = useState<Item[]>([]);
+  const [streaming, setStreaming] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [version, setVersion] = useState(0);
+  const abort = useRef<AbortController>(null);
+  const opening = useRef(0);
+
+  const reload = useCallback(() => api<Conversation[]>("GET", "/conversations").then(setConversations, (e) => toast(message(e))), [toast]);
+  useEffect(() => { void reload(); return () => abort.current?.abort(); }, [reload]);
+
+  const open = async (id: string | null) => {
+    if (streaming) { toast("Poczekaj na koniec odpowiedzi albo ją zatrzymaj."); return; }
+    const ticket = ++opening.current;
+    if (id == null) { setCurrent(null); setItems([]); return; }
+    try {
+      const list = await api<Message[]>("GET", `/conversations/${id}`);
+      if (ticket !== opening.current) return;
+      setCurrent(id);
+      setItems(list.map((m) => ({ key: `m${m.id}`, role: m.role, content: m.content, meta: m.meta })));
+    } catch (e) { toast(message(e)); }
+  };
+  const remove = async (id: string) => {
+    if (streaming && id === current) { toast("Najpierw zatrzymaj odpowiedź."); return; }
+    try {
+      await api("DELETE", `/conversations/${id}`);
+      if (id === current) void open(null);
+      void reload();
+    } catch (e) { toast(message(e)); }
+  };
+
+  const send = async (text: string) => {
+    text = text.trim();
+    if (!text || streaming) return;
+    opening.current++;
+    const key = `n${Date.now()}`;
+    const reply: Item = { key: `${key}a`, role: "assistant", content: "", meta: {} };
+    const update = (change: (i: Item) => Item) => setItems((list) => list.map((i) => (i.key === reply.key ? change(i) : i)));
+    setDraft("");
+    setStreaming(true);
+    setItems((list) => [...list, { key, role: "user", content: text, meta: {} }, reply]);
+    const controller = (abort.current = new AbortController());
+    let got = false, failure = "", changed = false, profile = false;
+    try {
+      await streamChat(current, text, controller.signal, (e) => {
+        if (e.type === "start") setCurrent(e.data.conversationId);
+        else if (e.type === "text") { got = true; update((i) => ({ ...i, content: i.content + e.data })); }
+        else if (e.type === "action") { got = changed = true; profile ||= e.data.kind === "profile" || e.data.kind === "look"; update((i) => ({ ...i, meta: { ...i.meta, actions: [...(i.meta.actions ?? []), e.data] } })); }
+        else if (e.type === "support") { got = true; update((i) => ({ ...i, meta: { ...i.meta, support: e.data } })); }
+        else if (e.type === "error") failure = e.data;
+      });
+    } catch (e) { if (!controller.signal.aborted) failure = message(e); }
+    if (failure || !got) {
+      // Serwer nie zachowuje wiadomości bez odpowiedzi, więc oddajemy tekst do pola.
+      setItems((list) => list.filter((i) => i.key !== key && i.key !== reply.key));
+      setDraft((d) => d || text);
+      if (current == null) setCurrent(null);
+      if (failure) toast(failure);
+    }
+    setStreaming(false);
+    if (changed) setVersion((v) => v + 1);
+    if (profile) refreshMe();
+    void reload();
+  };
+  return { conversations, current, items, streaming, draft, setDraft, version, open, remove, send, stop: () => abort.current?.abort() };
+}
+type ChatState = ReturnType<typeof useChat>;
+
+const ICONS: Record<ChatAction["kind"], typeof NotebookPen> = { note: NotebookPen, person: UserRound, health: HeartPulse, profile: UserRound, look: Palette };
+
+export function Chat({ me, chat }: { me: Me; chat: ChatState }) {
+  const [drawer, setDrawer] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const pinned = useRef(true);
+
+  useEffect(() => {
+    const el = input.current!;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  }, [chat.draft]);
+  // Trzymamy się dołu, dopóki ktoś sam nie przewinie w górę.
+  useEffect(() => {
+    const el = scroller.current!;
+    const watch = new ResizeObserver(() => { if (pinned.current) el.scrollTop = el.scrollHeight; });
+    watch.observe(el.firstElementChild!);
+    return () => watch.disconnect();
+  }, []);
+  useEffect(() => { pinned.current = true; }, [chat.current]);
+
+  const starters = [
+    "Chcę opowiedzieć, jak minął mi dzień",
+    "Opowiem Ci o kimś, kto jest dla mnie ważny",
+    ...(me.hasHealth ? ["Dostałam okresu 2 dni temu"] : ["Pomóż mi ustalić cel na ten miesiąc"]),
+  ];
+  const submit = () => { pinned.current = true; void chat.send(chat.draft); };
+  const list = (
+    <>
+      <button className="new-chat" onClick={() => { void chat.open(null); setDrawer(false); input.current?.focus(); }}><Plus size={18} /> Nowa rozmowa</button>
+      <ul>
+        <AnimatePresence initial={false}>
+          {chat.conversations.map((c) => (
+            <motion.li key={c.id} layout="position" initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -14 }} data-active={c.id === chat.current}>
+              <button onClick={() => { void chat.open(c.id); setDrawer(false); }}>{c.title}</button>
+              <button className="icon" aria-label={`Usuń rozmowę: ${c.title}`} onClick={() => confirm("Usunąć tę rozmowę? Notatki w Informacjach zostaną.") && void chat.remove(c.id)}><Trash2 size={16} /></button>
+            </motion.li>
+          ))}
+        </AnimatePresence>
+      </ul>
+    </>
+  );
+
+  return (
+    <Page className="chat">
+      <aside className="history" aria-label="Rozmowy">{list}</aside>
+      <AnimatePresence>
+        {drawer && (
+          <motion.div className="drawer-back" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setDrawer(false)}>
+            <motion.aside className="history drawer" aria-label="Rozmowy" initial={{ x: "-100%" }} animate={{ x: 0 }} exit={{ x: "-100%" }} onClick={(e) => e.stopPropagation()}>
+              <button className="icon close" aria-label="Zamknij listę rozmów" onClick={() => setDrawer(false)}><X size={20} /></button>{list}
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <section className="talk">
+        <button className="icon history-open" aria-label="Pokaż rozmowy" onClick={() => setDrawer(true)}><History size={20} /></button>
+        <div className="scroller" ref={scroller} onScroll={(e) => { const el = e.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
+          <div className="thread">
+            {chat.items.length === 0 ? (
+              <motion.div className="empty" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
+                <Orb size={104} />
+                <h1>Cześć, {me.name}</h1>
+                <p>{me.minor ? "Fajnie, że jesteś. Możesz pisać o wszystkim, spokojnie i po swojemu." : "O czym dziś porozmawiamy?"}</p>
+                <div className="starters">
+                  {starters.map((s, i) => (
+                    <motion.button key={s} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 150, damping: 20, delay: 0.12 + i * 0.07 }}
+                      whileTap={{ scale: 0.97 }} onClick={() => { chat.setDraft(s); input.current?.focus(); }}>{s}</motion.button>
+                  ))}
+                </div>
+              </motion.div>
+            ) : chat.items.map((i, n) => <Bubble key={i.key} item={i} minor={me.minor} live={chat.streaming && n === chat.items.length - 1} />)}
+          </div>
+        </div>
+        <form className="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <div className="composer-box">
+            <textarea ref={input} rows={1} aria-label="Wiadomość" placeholder="Napisz, co u Ciebie…" value={chat.draft} maxLength={8000} onChange={(e) => chat.setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches) { e.preventDefault(); submit(); } }} />
+            {chat.streaming
+              ? <motion.button type="button" className="send" aria-label="Zatrzymaj" whileTap={{ scale: 0.9 }} onClick={chat.stop}><Square size={16} fill="currentColor" /></motion.button>
+              : <motion.button className="send" aria-label="Wyślij" whileTap={{ scale: 0.9 }} disabled={!chat.draft.trim()}><ArrowUp size={20} /></motion.button>}
+          </div>
+          <small>Luna 3.5 to AI. Może się mylić.</small>
+        </form>
+      </section>
+    </Page>
+  );
+}
+
+/** Tekst przychodzi paczkami; odsłaniamy go równym tempem, żeby płynął. */
+function useSmooth(target: string, live: boolean) {
+  const still = useReducedMotion();
+  const [shown, setShown] = useState(live ? 0 : target.length);
+  const started = useRef(live);
+  const last = useRef(0);
+  useEffect(() => {
+    if (!started.current || still || shown >= target.length) return;
+    const id = requestAnimationFrame((now) => {
+      // Liczone od czasu, nie od klatek: po przerwie w rysowaniu tekst od razu nadrabia.
+      const dt = last.current ? now - last.current : 16;
+      last.current = now;
+      setShown((s) => s + Math.max(1, Math.ceil((target.length - s) * (1 - Math.exp(-dt / 220)))));
+    });
+    return () => cancelAnimationFrame(id);
+  }, [shown, target, still]);
+  if (!started.current || still || shown >= target.length) return target;
+  // Domykamy pogrubienie ucięte w połowie, żeby nie migały gwiazdki.
+  const part = target.slice(0, shown).replace(/\*+$/, "");
+  return part.split("**").length % 2 ? part : `${part}**`;
+}
+
+function Bubble({ item, live, minor }: { item: Item; live: boolean; minor: boolean }) {
+  const text = useSmooth(item.content, live);
+  if (item.role === "user") return <motion.div className="bubble user" initial={{ opacity: 0, y: 18, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}>{item.content}</motion.div>;
+  return (
+    <motion.div className="reply" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}>
+      <Orb size={32} active={live} />
+      <div>
+        {live && !item.content && <p className="thinking" role="status">Myślę…</p>}
+        <div className="md" aria-busy={live}><Markdown components={{ a: (p) => <a href={p.href} target="_blank" rel="noreferrer">{p.children}</a>, img: () => null }}>{text}</Markdown></div>
+        {item.meta.support && <Support kind={item.meta.support} minor={minor} />}
+        {!!item.meta.actions?.length && (
+          <div className="actions">
+            {item.meta.actions.map((a, i) => {
+              const Icon = ICONS[a.kind];
+              return (
+                <motion.a key={a.text} data-kind={a.kind} href={a.kind === "health" ? "#zdrowie" : a.kind === "profile" ? "#profil" : "#informacje"}
+                  initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 220, damping: 18, delay: i * 0.05 }}><Icon size={14} />{a.text}</motion.a>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </motion.div>
+  );
+}
+
+function Support({ kind, minor }: { kind: SupportKind; minor: boolean }) {
+  const lines: [string, string][] = [
+    ...(minor ? [["116 111", "Telefon zaufania dla dzieci i młodzieży"], ["800 12 12 12", "Dziecięcy Telefon Zaufania Rzecznika Praw Dziecka"]] as [string, string][]
+      : kind === "violence" ? [["800 120 002", "Niebieska Linia, pomoc przy przemocy"]] as [string, string][]
+      : [["116 123", "Telefon wsparcia dla dorosłych w kryzysie"], ["800 70 2222", "Centrum Wsparcia dla osób w kryzysie"]] as [string, string][]),
+  ];
+  const emergency: [string, string] = ["112", "Gdy ktoś jest w bezpośrednim niebezpieczeństwie"];
+  const all = kind === "emergency" ? [emergency, ...lines] : [...lines, emergency];
+  return (
+    <motion.section className="support" aria-label="Numery pomocy" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+      <h3>Porozmawiaj z człowiekiem</h3>
+      <p>Te numery są bezpłatne. Możesz zadzwonić od razu.</p>
+      {all.map(([n, label]) => <a key={n} href={`tel:${n.replaceAll(" ", "")}`}><Phone size={16} /><b>{n}</b><span>{label}</span></a>)}
+    </motion.section>
+  );
+}
