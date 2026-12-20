@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { HeartPulse, MessageCircle, NotebookText, UserRound } from "lucide-react";
 import type { Me } from "../shared/types.ts";
 import { api, ApiError, message } from "./api.ts";
-import { Orb, ToastProvider } from "./ui.tsx";
+import { Logo, Orb, ToastProvider } from "./ui.tsx";
 import { Login, Onboarding } from "./Welcome.tsx";
 import { Chat, useChat } from "./Chat.tsx";
 import { InfoPage } from "./Info.tsx";
@@ -55,7 +55,7 @@ function Shell({ me, setMe, refresh }: { me: Me; setMe: (m: Me | null) => void; 
   return (
     <motion.div className="shell" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
       <nav className="nav" aria-label="Główna nawigacja">
-        <div className="brand"><Orb size={34} active={chat.streaming} /><span>luna</span></div>
+        <div className="brand"><Logo size={34} /><span>luna</span></div>
         {tabs.map(({ id, label, icon: Icon }) => (
           <a key={id} href={`#${id}`} aria-current={tab === id ? "page" : undefined}>
             {tab === id && <motion.span layoutId="nav-pill" className="nav-pill" />}

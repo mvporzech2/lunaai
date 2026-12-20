@@ -4,7 +4,7 @@ import { ArrowUp, HeartPulse, History, NotebookPen, Palette, Phone, Plus, Square
 import Markdown from "react-markdown";
 import type { ChatAction, ChatMeta, Conversation, Me, Message, SupportKind } from "../shared/types.ts";
 import { api, message, streamChat } from "./api.ts";
-import { Orb, Page, useToast } from "./ui.tsx";
+import { Logo, Orb, Page, useToast } from "./ui.tsx";
 
 type Item = { key: string; role: "user" | "assistant"; content: string; meta: ChatMeta };
 
@@ -141,7 +141,7 @@ export function Chat({ me, chat }: { me: Me; chat: ChatState }) {
           <div className="thread">
             {chat.items.length === 0 ? (
               <motion.div className="empty" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
-                <Orb size={104} />
+                <Logo size={104} />
                 <h1>Cześć, {me.name}</h1>
                 <p>{me.minor ? "Fajnie, że jesteś. Możesz pisać o wszystkim, spokojnie i po swojemu." : "O czym dziś porozmawiamy?"}</p>
                 <div className="starters">

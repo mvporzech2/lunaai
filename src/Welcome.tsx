@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, Check } from "lucide-react";
 import { GENDERS, RELATIONSHIPS, type Gender, type Me, type Relationship } from "../shared/types.ts";
 import { api, message, today } from "./api.ts";
-import { Choice, Orb, useToast, Waves } from "./ui.tsx";
+import { Logo, Choice, Orb, useToast, Waves } from "./ui.tsx";
 import { Avatar, LookEditor } from "./Avatar.tsx";
 import { FLO_EMPTY, FLO_MAX, FloPicker } from "./FloPicker.tsx";
 import type { Look } from "../shared/look.ts";
@@ -25,7 +25,7 @@ export function Login({ onDone }: { onDone: () => void }) {
     <motion.main className="login" exit={{ opacity: 0, transition: { duration: 0.25 } }}>
       <Waves />
       <motion.div className="login-card" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }}>
-        <Orb size={112} />
+        <Logo size={112} />
         <h1>Opowiedz, co u Ciebie</h1>
         <p>Luna słucha, odpowiada i sama prowadzi notatki o tym, co dla Ciebie ważne. To sztuczna inteligencja.</p>
         {error && <p className="error" role="alert">{error}</p>}

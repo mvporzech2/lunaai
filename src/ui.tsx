@@ -9,6 +9,9 @@ const BLOBS = [
   "M48 6C68 8 86 18 92 42C98 66 78 94 54 92C30 90 12 78 8 54C4 30 26 4 48 6Z",
 ];
 /** Luna: żywa kropla wody, która faluje szybciej, gdy myśli. */
+/** Logo: dymek rozmowy z księżycem nad wodą. Orb zostaje jako animacja myślenia i ładowania. */
+export const Logo = ({ size }: { size: number }) => <img className="orb" src="/logo.svg" width={size} height={size} alt="" />;
+
 export function Orb({ size = 40, active = false }: { size?: number; active?: boolean }) {
   const still = useReducedMotion();
   // Osobne id: wspólne psuły rysunek, gdy pierwsza kropla na stronie była ukryta.
