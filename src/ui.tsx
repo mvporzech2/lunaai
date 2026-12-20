@@ -55,11 +55,11 @@ export function Page({ children, className = "" }: { children: ReactNode; classN
   );
 }
 
-export function Choice<T extends string>({ options, value, onChange, label }: { options: [T, string][]; value: T | null; onChange: (v: T) => void; label: string }) {
+export function Choice<T extends string>({ options, value, onChange, label, off = [] }: { options: [T, string][]; value: T | null; onChange: (v: T) => void; label: string; off?: T[] }) {
   return (
     <div className="choices" role="radiogroup" aria-label={label}>
       {options.map(([key, text]) => (
-        <motion.button type="button" key={key} role="radio" aria-checked={value === key} className="choice" whileTap={{ scale: 0.96 }} onClick={() => onChange(key)}>{text}</motion.button>
+        <motion.button type="button" key={key} role="radio" aria-checked={value === key} className="choice" disabled={off.includes(key)} whileTap={off.includes(key) ? undefined : { scale: 0.96 }} onClick={() => onChange(key)}>{text}</motion.button>
       ))}
     </div>
   );

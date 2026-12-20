@@ -91,7 +91,7 @@ input:focus, textarea:focus { outline: 0; border-color: var(--lagoon-mid); backg
 .unit span { position: absolute; right: 1.2rem; top: 50%; translate: 0 -50%; color: var(--muted); }
 .choices { display: flex; flex-wrap: wrap; gap: .55rem; }
 .choice { min-height: 46px; padding: .5rem 1.15rem; border-radius: 99px; background: var(--mist); font-weight: 550; transition: background .35s, color .35s; }
-.choice:hover { background: var(--lagoon-soft); }
+.choice:hover:enabled { background: var(--lagoon-soft); }
 .choice[aria-checked=true] { background: var(--lagoon); color: #fff; }
 .consents { display: grid; gap: 1rem; font-size: .95rem; }
 .consents label { display: flex; gap: .8rem; cursor: pointer; }

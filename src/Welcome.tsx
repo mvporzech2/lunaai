@@ -41,7 +41,9 @@ export function Login({ onDone }: { onDone: () => void }) {
 }
 
 type HealthChoice = "flo" | "tab" | "none";
-const HEALTH_CHOICES: [HealthChoice, string][] = [["flo", "Tak, i zaimportuj dane z Flo"], ["tab", "Tak, zacznę od zera"], ["none", "Nie, nie chcę tej zakładki"]];
+// Import z Flo przy rejestracji jest chwilowo wyłączony, bo go przebudowujemy. Żeby włączyć: opróżnij HEALTH_OFF.
+const HEALTH_OFF: HealthChoice[] = ["flo"];
+const HEALTH_CHOICES: [HealthChoice, string][] = [["flo", "Tak, i zaimportuj dane z Flo (wkrótce)"], ["tab", "Tak, zacznę od zera"], ["none", "Nie, nie chcę tej zakładki"]];
 const MINOR_HIDDEN: Relationship[] = ["engaged", "married"];
 
 export function Onboarding({ me, onDone }: { me: Me; onDone: (m: Me) => void }) {
@@ -75,11 +77,11 @@ export function Onboarding({ me, onDone }: { me: Me; onDone: (m: Me) => void }) 
       check: () => (gender ? "" : "Wybierz jedną z odpowiedzi."),
     },
     ...(gender === "female" ? [{
-      title: "Chcesz zakładkę Zdrowie?", hint: "To kalendarz okresu, prognozy i dziennik objawów. Możesz od razu przenieść dane z Flo.",
+      title: "Chcesz zakładkę Zdrowie?", hint: HEALTH_OFF.includes("flo") ? "To kalendarz okresu, prognozy i dziennik objawów. Import z Flo wróci wkrótce." : "To kalendarz okresu, prognozy i dziennik objawów. Możesz od razu przenieść dane z Flo.",
       body: (
         <>
-          <Choice label="Zakładka Zdrowie" options={HEALTH_CHOICES} value={health} onChange={setHealth} />
-          {health === "flo" && (
+          <Choice label="Zakładka Zdrowie" options={HEALTH_CHOICES} value={health} onChange={setHealth} off={HEALTH_OFF} />
+          {health === "flo" && !HEALTH_OFF.includes("flo") && (
             <motion.div className="flo-step" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
               {flo ? <p className="flo-ready"><Check size={18} /><span><b>{flo.name}</b>Znalezione okresy: {flo.found.periods.length}. Dodam je na końcu rejestracji.</span><button type="button" className="quiet" onClick={() => setFlo(null)}>Zmień</button></p>
                 : <><FloPicker onFile={(f) => void pickFlo(f)} /><p className="muted">Nie masz jeszcze pliku? Przejdź dalej. Dodasz go później w zakładce Zdrowie.</p></>}
@@ -143,7 +145,7 @@ export function Onboarding({ me, onDone }: { me: Me; onDone: (m: Me) => void }) 
         name, gender, age: years, height: Number(height), relationship, consent, look,
         parentConsent: years < 16 && parentConsent, healthTab: gender === "female" && health !== "none",
       });
-      if (created.hasHealth && health === "flo" && flo) {
+      if (created.hasHealth && health === "flo" && !HEALTH_OFF.includes("flo") && flo) {
         // Konto już istnieje, więc błąd importu nie może zatrzymać rejestracji.
         try { await api("POST", "/health/import", flo.found); toast("Dane z Flo są już w zakładce Zdrowie."); }
         catch { toast("Nie udało się dodać danych z Flo. Spróbuj ponownie w zakładce Zdrowie."); }
