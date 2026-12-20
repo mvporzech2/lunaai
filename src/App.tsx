@@ -1,45 +1,86 @@
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { HeartPulse, MessageCircle, NotebookText, UserRound } from "lucide-react";
+import { BookHeart, HeartPulse, MessageCircle, NotebookText, UserRound } from "lucide-react";
 import type { Me } from "../shared/types.ts";
+import type { Today } from "../shared/life.ts";
 import { api, ApiError, message } from "./api.ts";
 import { Logo, Orb, ToastProvider } from "./ui.tsx";
 import { Login, Onboarding } from "./Welcome.tsx";
-import { Chat, useChat } from "./Chat.tsx";
+import { Chat, forgetDraft, useChat, type Day } from "./Chat.tsx";
+import { DiaryPage } from "./Diary.tsx";
+import { isFreshTab, LockScreen, markOpen, PinReset, useAutoLock } from "./Lock.tsx";
+import { forgetFaces } from "./faceStore.ts";
+import { pushOff } from "./push.ts";
 import { InfoPage } from "./Info.tsx";
 import { HealthPage } from "./Health.tsx";
 import { ProfilePage } from "./Profile.tsx";
 
 const TABS = [
   { id: "rozmowa", label: "Rozmowa", icon: MessageCircle },
+  { id: "dziennik", label: "Dziennik", icon: BookHeart },
   { id: "informacje", label: "Informacje", icon: NotebookText },
   { id: "zdrowie", label: "Zdrowie", icon: HeartPulse },
   { id: "profil", label: "Profil", icon: UserRound },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
+/** Link z maila: token zabieramy z adresu od razu, żeby nie został w historii przeglądarki. */
+function takeResetToken() {
+  const m = /^#nowy-pin=([\w-]+)$/.exec(location.hash);
+  if (m) history.replaceState(null, "", location.pathname + location.search);
+  return m?.[1] ?? null;
+}
+
 export function App() {
+  const [resetToken, setResetToken] = useState(takeResetToken);
+  useEffect(() => {
+    // Link może też trafić do karty, w której Luna jest już otwarta.
+    const check = () => { const t = takeResetToken(); if (t) setResetToken(t); };
+    addEventListener("hashchange", check);
+    return () => removeEventListener("hashchange", check);
+  }, []);
   const [me, setMe] = useState<Me | null | undefined>();
   const [error, setError] = useState("");
+  const [locked, setLocked] = useState(false);
   const load = useCallback(async () => {
     setError("");
-    try { setMe(await api<Me>("GET", "/me")); }
-    catch (e) { if (e instanceof ApiError && e.status === 401) setMe(null); else setError(message(e)); }
+    try {
+      // Nowo otwarta karta zawsze zaczyna od blokady, jeśli ktoś ustawił PIN.
+      if (isFreshTab()) await api("POST", "/lock");
+      setMe(await api<Me>("GET", "/me"));
+      markOpen();
+      setLocked(false);
+    }
+    catch (e) { if (e instanceof ApiError && e.status === 423) setLocked(true); else if (e instanceof ApiError && e.status === 401) setMe(null); else setError(message(e)); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  const lock = useCallback(() => setLocked(true), []);
+  useAutoLock(!!me?.pin && !locked, lock);
+  useEffect(() => {
+    // Kliknięte powiadomienie przenosi do właściwej zakładki.
+    const go = (e: MessageEvent) => { if (typeof e.data?.go === "string") location.hash = e.data.go; };
+    addEventListener("luna-lock", lock);
+    navigator.serviceWorker?.addEventListener("message", go);
+    return () => { removeEventListener("luna-lock", lock); navigator.serviceWorker?.removeEventListener("message", go); };
+  }, [lock]);
+  const logOut = async () => {
+    try { await pushOff(); await api("POST", "/auth/logout"); } catch (e) { setError(message(e)); return; }
+    void forgetFaces().catch(() => {}); forgetDraft(); location.hash = ""; setMe(null); setLocked(false);
+  };
 
+  if (resetToken) return <ToastProvider><PinReset token={resetToken} onDone={() => { setResetToken(null); void load(); }} /></ToastProvider>;
   if (error) return <div className="center"><Orb size={72} /><p>{error}</p><button className="primary" onClick={load}>Spróbuj ponownie</button></div>;
-  if (me === undefined) return <div className="center"><Orb size={88} active /></div>;
+  if (me === undefined && !locked) return <div className="center"><Orb size={88} active /></div>;
   return (
     <ToastProvider>
       <AnimatePresence mode="wait">
-        {!me ? <Login key="login" onDone={load} /> : !me.onboarded ? <Onboarding key="start" me={me} onDone={setMe} /> : <Shell key="app" me={me} setMe={setMe} refresh={load} />}
+        {locked ? <LockScreen key="lock" onOpen={load} onLogout={() => void logOut()} /> : !me ? <Login key="login" onDone={load} /> : !me.onboarded ? <Onboarding key="start" me={me} onDone={setMe} /> : <Shell key="app" me={me} setMe={setMe} refresh={load} logOut={logOut} />}
       </AnimatePresence>
     </ToastProvider>
   );
 }
 
-function Shell({ me, setMe, refresh }: { me: Me; setMe: (m: Me | null) => void; refresh: () => void }) {
+function Shell({ me, setMe, refresh, logOut }: { me: Me; setMe: (m: Me | null) => void; refresh: () => void; logOut: () => Promise<void> }) {
   const tabs = TABS.filter((t) => t.id !== "zdrowie" || me.hasHealth);
   const read = useCallback(() => tabs.find((t) => t.id === decodeURIComponent(location.hash.slice(1)))?.id ?? "rozmowa", [me.hasHealth]);
   const [tab, setTab] = useState<Tab>(read);
@@ -51,6 +92,10 @@ function Shell({ me, setMe, refresh }: { me: Me; setMe: (m: Me | null) => void; 
   }, [read]);
   // Stan rozmowy mieszka tutaj, żeby zmiana zakładki nie przerywała odpowiedzi.
   const chat = useChat(refresh);
+  const [day, setDay] = useState<Day>({ mood: null, cards: [] });
+  useEffect(() => { api<Today>("GET", "/today").then((d) => setDay({ ...d, ready: true }), () => {}); }, [chat.version, tab === "rozmowa"]);
+  const onMood = (mood: Today["mood"]) => setDay((d) => ({ ...d, mood }));
+  const ask = (text: string) => { void chat.open(null); chat.setDraft(text); location.hash = "rozmowa"; };
 
   return (
     <motion.div className="shell" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -64,10 +109,11 @@ function Shell({ me, setMe, refresh }: { me: Me; setMe: (m: Me | null) => void; 
         ))}
       </nav>
       <AnimatePresence mode="wait">
-        {tab === "rozmowa" && <Chat key="chat" me={me} chat={chat} />}
-        {tab === "informacje" && <InfoPage key="info" me={me} setMe={setMe} version={chat.version} />}
+        {tab === "rozmowa" && <Chat key="chat" me={me} chat={chat} day={day} setDay={setDay} ask={ask} />}
+        {tab === "dziennik" && <DiaryPage key="diary" me={me} version={chat.version} onMood={onMood} />}
+        {tab === "informacje" && <InfoPage key="info" me={me} setMe={setMe} version={chat.version} mood={day.mood?.score ?? null} ask={ask} />}
         {tab === "zdrowie" && me.hasHealth && <HealthPage key="health" me={me} version={chat.version} />}
-        {tab === "profil" && <ProfilePage key="profile" me={me} setMe={setMe} />}
+        {tab === "profil" && <ProfilePage key="profile" me={me} setMe={setMe} logOut={logOut} />}
       </AnimatePresence>
     </motion.div>
   );

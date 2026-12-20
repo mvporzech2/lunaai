@@ -1,26 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUp, HeartPulse, History, NotebookPen, Palette, Phone, Plus, Square, Trash2, UserRound, X } from "lucide-react";
+import { ArrowUp, CalendarHeart, CalendarCheck, Gift, HeartPulse, History, MessageCircleHeart, Mic, NotebookPen, Palette, Phone, Plus, Square, Trash2, UserRound, X } from "lucide-react";
 import Markdown from "react-markdown";
 import type { ChatAction, ChatMeta, Conversation, Me, Message, SupportKind } from "../shared/types.ts";
+import type { Card, Today } from "../shared/life.ts";
 import { api, message, streamChat } from "./api.ts";
+import { MoodPicker } from "./Mood.tsx";
+import { useVoice, voiceReady } from "./useVoice.ts";
 import { Logo, Orb, Page, useToast } from "./ui.tsx";
 
 type Item = { key: string; role: "user" | "assistant"; content: string; meta: ChatMeta };
 
+// Blokada PIN-em chowa całą aplikację, więc napisany tekst i otwarta rozmowa czekają tutaj.
+let kept: { draft: string; current: string | null } = { draft: "", current: null };
+export const forgetDraft = () => { kept = { draft: "", current: null }; };
+
 export function useChat(refreshMe: () => void) {
   const toast = useToast();
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [current, setCurrent] = useState<string | null>(null);
+  const [current, setCurrent] = useState<string | null>(kept.current);
   const [items, setItems] = useState<Item[]>([]);
   const [streaming, setStreaming] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(kept.draft);
   const [version, setVersion] = useState(0);
   const abort = useRef<AbortController>(null);
   const opening = useRef(0);
 
   const reload = useCallback(() => api<Conversation[]>("GET", "/conversations").then(setConversations, (e) => toast(message(e))), [toast]);
   useEffect(() => { void reload(); return () => abort.current?.abort(); }, [reload]);
+
+  useEffect(() => { kept = { draft, current }; }, [draft, current]);
+  useEffect(() => { if (kept.current) void open(kept.current); }, []);
 
   const open = async (id: string | null) => {
     if (streaming) { toast("Poczekaj na koniec odpowiedzi albo ją zatrzymaj."); return; }
@@ -75,13 +85,45 @@ export function useChat(refreshMe: () => void) {
     if (profile) refreshMe();
     void reload();
   };
-  return { conversations, current, items, streaming, draft, setDraft, version, open, remove, send, stop: () => abort.current?.abort() };
+  const refresh = () => { setVersion((v) => v + 1); void reload(); };
+  return { refresh, conversations, current, items, streaming, draft, setDraft, version, open, remove, send, stop: () => abort.current?.abort() };
 }
 type ChatState = ReturnType<typeof useChat>;
 
-const ICONS: Record<ChatAction["kind"], typeof NotebookPen> = { note: NotebookPen, person: UserRound, health: HeartPulse, profile: UserRound, look: Palette };
+const ICONS: Record<ChatAction["kind"], typeof NotebookPen> = { note: NotebookPen, person: UserRound, health: HeartPulse, profile: UserRound, look: Palette, date: CalendarHeart, plan: CalendarCheck };
 
-export function Chat({ me, chat }: { me: Me; chat: ChatState }) {
+/** ready: dane przyszły z serwera, więc wiadomo, czy pytać o nastrój. */
+export type Day = Today & { ready?: boolean };
+/** Karty na dziś: sprawy, do których Luna wraca, plany, ważne daty i okres. */
+function Cards({ day, setDay, chat, ask }: { day: Day; setDay: (d: Day) => void; chat: ChatState; ask: (t: string) => void }) {
+  const toast = useToast();
+  const drop = (c: Card) => setDay({ ...day, cards: day.cards.filter((x) => x !== c) });
+  const answer = async (c: Card) => {
+    try { const { conversationId } = await api<{ conversationId: string }>("POST", `/follow-ups/${c.id}/open`); drop(c); await chat.open(conversationId); chat.refresh(); } catch (e) { toast(message(e)); }
+  };
+  const dismiss = async (c: Card) => { drop(c); try { await api("DELETE", `/follow-ups/${c.id}`); } catch (e) { toast(message(e)); } };
+  return (
+    <ul className="cards">
+      <AnimatePresence initial={false}>
+        {day.cards.map((c) => (
+          <motion.li key={c.id} layout data-kind={c.kind} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }}>
+            {c.kind === "ask" ? <MessageCircleHeart size={20} /> : c.kind === "plan" ? <CalendarCheck size={20} /> : c.kind === "date" ? <Gift size={20} /> : <HeartPulse size={20} />}
+            <p>{c.text}</p>
+            {c.kind === "ask" && <button className="card-go" onClick={() => void answer(c)}>Opowiedz</button>}
+            {c.kind === "date" && <button className="card-go" onClick={() => ask(c.draft)}>Pomóż mi</button>}
+            {c.kind === "period" && <a className="card-go" href="#zdrowie">Kalendarz</a>}
+            {(c.kind === "ask" || c.kind === "plan") && <button className="icon" aria-label={`Usuń: ${c.text}`} onClick={() => void dismiss(c)}><X size={17} /></button>}
+          </motion.li>
+        ))}
+      </AnimatePresence>
+    </ul>
+  );
+}
+
+export function Chat({ me, chat, day, setDay, ask }: { me: Me; chat: ChatState; day: Day; setDay: (d: Day) => void; ask: (t: string) => void }) {
+  const toast = useToast();
+  const voice = useVoice(chat.setDraft, toast);
+  const [moodSaved, setMoodSaved] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -92,10 +134,10 @@ export function Chat({ me, chat }: { me: Me; chat: ChatState }) {
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
   }, [chat.draft]);
-  // Trzymamy się dołu, dopóki ktoś sam nie przewinie w górę.
+  // Trzymamy się dołu, dopóki ktoś sam nie przewinie w górę. Pusty ekran powitania czytamy od góry.
   useEffect(() => {
     const el = scroller.current!;
-    const watch = new ResizeObserver(() => { if (pinned.current) el.scrollTop = el.scrollHeight; });
+    const watch = new ResizeObserver(() => { if (pinned.current && !el.querySelector(".empty")) el.scrollTop = el.scrollHeight; });
     watch.observe(el.firstElementChild!);
     return () => watch.disconnect();
   }, []);
@@ -106,7 +148,7 @@ export function Chat({ me, chat }: { me: Me; chat: ChatState }) {
     "Opowiem Ci o kimś, kto jest dla mnie ważny",
     ...(me.hasHealth ? ["Dostałam okresu 2 dni temu"] : ["Pomóż mi ustalić cel na ten miesiąc"]),
   ];
-  const submit = () => { pinned.current = true; void chat.send(chat.draft); };
+  const submit = () => { voice.cancel(); pinned.current = true; void chat.send(chat.draft); };
   const list = (
     <>
       <button className="new-chat" onClick={() => { void chat.open(null); setDrawer(false); input.current?.focus(); }}><Plus size={18} /> Nowa rozmowa</button>
@@ -144,6 +186,8 @@ export function Chat({ me, chat }: { me: Me; chat: ChatState }) {
                 <Logo size={104} />
                 <h1>Cześć, {me.name}</h1>
                 <p>{me.minor ? "Fajnie, że jesteś. Możesz pisać o wszystkim, spokojnie i po swojemu." : "O czym dziś porozmawiamy?"}</p>
+                <Cards day={day} setDay={setDay} chat={chat} ask={ask} />
+                {day.ready && (moodSaved ? <p className="mood-saved" role="status">Nastrój zapisany. <a href="#dziennik">Zobacz w Dzienniku</a></p> : !day.mood && <div className="quick-mood"><p className="muted">Jak się dziś czujesz?</p><MoodPicker compact mood={null} onSaved={(all) => { setMoodSaved(true); setDay({ ...day, mood: all.at(-1) ?? null }); }} /></div>)}
                 <div className="starters">
                   {starters.map((s, i) => (
                     <motion.button key={s} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 150, damping: 20, delay: 0.12 + i * 0.07 }}
@@ -158,11 +202,13 @@ export function Chat({ me, chat }: { me: Me; chat: ChatState }) {
           <div className="composer-box">
             <textarea ref={input} rows={1} aria-label="Wiadomość" placeholder="Napisz, co u Ciebie…" value={chat.draft} maxLength={8000} onChange={(e) => chat.setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches) { e.preventDefault(); submit(); } }} />
+            {voiceReady && !chat.streaming && <motion.button type="button" className="mic" data-on={voice.on} aria-pressed={voice.on} aria-label={voice.on ? "Zakończ mówienie" : "Powiedz zamiast pisać"} whileTap={{ scale: 0.9 }}
+              onClick={() => (voice.on ? voice.stop() : voice.start(chat.draft))}><Mic size={20} /></motion.button>}
             {chat.streaming
               ? <motion.button type="button" className="send" aria-label="Zatrzymaj" whileTap={{ scale: 0.9 }} onClick={chat.stop}><Square size={16} fill="currentColor" /></motion.button>
               : <motion.button className="send" aria-label="Wyślij" whileTap={{ scale: 0.9 }} disabled={!chat.draft.trim()}><ArrowUp size={20} /></motion.button>}
           </div>
-          <small>Luna 3.5 to AI. Może się mylić.</small>
+          <small>{voice.on ? "Słucham… Mowę na tekst zamienia Twoja przeglądarka, zwykle przez serwery jej producenta." : "Luna 3.5 to AI. Może się mylić."}</small>
         </form>
       </section>
     </Page>
@@ -206,7 +252,7 @@ function Bubble({ item, live, minor }: { item: Item; live: boolean; minor: boole
             {item.meta.actions.map((a, i) => {
               const Icon = ICONS[a.kind];
               return (
-                <motion.a key={a.text} data-kind={a.kind} href={a.kind === "health" ? "#zdrowie" : a.kind === "profile" ? "#profil" : "#informacje"}
+                <motion.a key={a.text} data-kind={a.kind} href={a.kind === "health" ? "#zdrowie" : a.kind === "profile" ? "#profil" : a.kind === "plan" ? "#rozmowa" : "#informacje"}
                   initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 220, damping: 18, delay: i * 0.05 }}><Icon size={14} />{a.text}</motion.a>
               );
             })}

@@ -1,11 +1,59 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { Download, LogOut, Trash2 } from "lucide-react";
+import { Download, LogOut, Moon, Sun, SunMoon, Trash2 } from "lucide-react";
 import { GENDERS, RELATIONSHIPS, type Gender, type Me, type Relationship } from "../shared/types.ts";
 import { api, message } from "./api.ts";
 import { Choice, Modal, Page, useToast } from "./ui.tsx";
+import { forgetDraft } from "./Chat.tsx";
+import { forgetFaces } from "./faceStore.ts";
+import { LockSettings } from "./Lock.tsx";
+import { savedTheme, setTheme, type Theme } from "./theme.ts";
+import { isPushOn, needsInstall, pushOff, pushOn, pushReady } from "./push.ts";
 
-export function ProfilePage({ me, setMe }: { me: Me; setMe: (m: Me | null) => void }) {
+const THEMES: { id: Theme; label: string; icon: typeof Sun }[] = [
+  { id: "light", label: "Jasny", icon: Sun }, { id: "dark", label: "Ciemny", icon: Moon }, { id: "system", label: "Jak w telefonie", icon: SunMoon },
+];
+function Appearance() {
+  const [theme, pick] = useState(savedTheme);
+  return (
+    <section className="card setting">
+      <h2>Motyw</h2>
+      <p className="muted">Ciemny motyw jest łagodniejszy dla oczu wieczorem. Wybór zapamiętujemy na tym urządzeniu.</p>
+      <div className="themes" role="radiogroup" aria-label="Motyw aplikacji">
+        {THEMES.map(({ id, label, icon: Icon }) => (
+          <motion.button key={id} role="radio" aria-checked={theme === id} whileTap={{ scale: 0.95 }} onClick={() => { pick(id); setTheme(id); }}>
+            <Icon size={18} /> {label}
+          </motion.button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Notifications({ me, setMe }: { me: Me; setMe: (m: Me) => void }) {
+  const toast = useToast();
+  const [on, setOn] = useState(false), [busy, setBusy] = useState(false);
+  useEffect(() => { isPushOn().then(setOn, () => {}); }, []);
+  const toggle = async () => {
+    setBusy(true);
+    try { if (on) await pushOff(); else await pushOn(); setOn(!on); } catch (e) { toast(message(e)); }
+    setBusy(false);
+  };
+  const details = async (value: boolean) => { setMe({ ...me, pushDetails: value }); try { await api("PUT", "/push/details", { on: value }); } catch (e) { setMe({ ...me, pushDetails: !value }); toast(message(e)); } };
+  return (
+    <section className="card setting">
+      <h2>Powiadomienia</h2>
+      <p className="muted">Najwyżej jedno wieczorem: plany na jutro, ważne daty{me.hasHealth && ", zbliżający się okres"} i podsumowanie tygodnia.</p>
+      {needsInstall ? <p>Na iPhonie najpierw dodaj Lunę do ekranu początkowego: w Safari wybierz Udostępnij, potem „Do ekranu początkowego”, i otwórz ją stamtąd.</p>
+        : !pushReady ? <p>Ta przeglądarka nie obsługuje powiadomień.</p> : <>
+          <div className="set-actions"><button className={on ? "secondary" : "primary"} disabled={busy} onClick={() => void toggle()}>{on ? "Wyłącz powiadomienia" : "Włącz powiadomienia"}</button></div>
+          {on && <label className="check"><input type="checkbox" checked={me.pushDetails} onChange={(e) => void details(e.target.checked)} /><span>Pokazuj szczegóły na zablokowanym ekranie</span></label>}
+        </>}
+    </section>
+  );
+}
+
+export function ProfilePage({ me, setMe, logOut }: { me: Me; setMe: (m: Me | null) => void; logOut: () => Promise<void> }) {
   const toast = useToast();
   const [name, setName] = useState(me.name);
   const [height, setHeight] = useState(String(me.height ?? ""));
@@ -19,8 +67,8 @@ export function ProfilePage({ me, setMe }: { me: Me; setMe: (m: Me | null) => vo
     try { setMe(await api<Me>("PATCH", "/me", { name, height: Number(height), gender, relationship, healthTab: gender === "female" && healthTab })); toast("Zapisano profil."); }
     catch (e) { toast(message(e)); }
   };
-  const leave = async (method: "POST" | "DELETE", path: string) => {
-    try { await api(method, path); location.hash = ""; setMe(null); } catch (e) { toast(message(e)); }
+  const remove = async () => {
+    try { await pushOff(); await api("DELETE", "/account"); void forgetFaces().catch(() => {}); forgetDraft(); location.hash = ""; setMe(null); } catch (e) { toast(message(e)); }
   };
   return (
     <Page>
@@ -36,15 +84,18 @@ export function ProfilePage({ me, setMe }: { me: Me; setMe: (m: Me | null) => vo
           options={(Object.entries(RELATIONSHIPS) as [Relationship, string][]).filter(([k]) => !me.minor || k === me.relationship || (k !== "married" && k !== "engaged"))} /></div>
         <motion.button className="primary" whileTap={{ scale: 0.97 }} disabled={!dirty}>Zapisz zmiany</motion.button>
       </form>
+      <Appearance />
+      <Notifications me={me} setMe={setMe} />
+      <LockSettings me={me} setMe={setMe} />
       <div className="card rows">
         <a href="/api/export" download><Download size={19} /> Pobierz moje dane</a>
-        <button onClick={() => void leave("POST", "/auth/logout")}><LogOut size={19} /> Wyloguj się</button>
+        <button onClick={() => void logOut()}><LogOut size={19} /> Wyloguj się</button>
         <button className="danger" onClick={() => setDeleting(true)}><Trash2 size={19} /> Usuń konto i wszystkie dane</button>
       </div>
       {deleting && (
         <Modal title="Usunąć konto?" onClose={() => setDeleting(false)}>
-          <p>Znikną rozmowy, notatki i kalendarz. Tego nie da się cofnąć.</p>
-          <div className="modal-actions"><button className="secondary" onClick={() => setDeleting(false)}>Zostaw konto</button><button className="primary coral" onClick={() => void leave("DELETE", "/account")}>Usuń konto</button></div>
+          <p>Znikną rozmowy, notatki, dziennik i kalendarz. Tego nie da się cofnąć.</p>
+          <div className="modal-actions"><button className="secondary" onClick={() => setDeleting(false)}>Zostaw konto</button><button className="primary coral" onClick={() => void remove()}>Usuń konto</button></div>
         </Modal>
       )}
     </Page>

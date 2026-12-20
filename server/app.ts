@@ -8,6 +8,11 @@ import { cleanLook } from "../shared/look.ts";
 import { GENDERS, RELATIONSHIPS, type Gender, type Relationship } from "../shared/types.ts";
 import { diffDays, isDate } from "../shared/cycle.ts";
 import { cleanTags } from "../shared/log.ts";
+import { DATE_KINDS, daysIn, FACTORS, weekStart, type DateKind, type Factor } from "../shared/life.ts";
+import * as life from "./life.ts";
+import { lockRoutes, pinResetRoutes } from "./lock.ts";
+import { cronRoute, pushRoutes } from "./push.ts";
+import { makeWeek, MIN_MESSAGES } from "./weekly.ts";
 
 const LIMIT = Number(process.env.DAILY_MESSAGE_LIMIT || 200);
 const MIN_AGE = 13;
@@ -31,7 +36,10 @@ app.use("/api", (_req, res, next) => { res.set("Cache-Control", "no-store"); nex
 api.use("/health/import", express.json({ limit: "4mb" }));
 api.use(express.json({ limit: "64kb" }));
 authRoutes(api);
+cronRoute(api);
+pinResetRoutes(api);
 api.use(requireUser);
+lockRoutes(api);
 
 const bad = (res: Response, error: string, status = 400) => { res.status(status).json({ error }); };
 /** Data lokalna przeglądarki; strefy czasowe dają najwyżej ±1 dzień od UTC. */
@@ -87,10 +95,64 @@ api.patch("/look", async (req, res) => {
 });
 api.get("/export", async (req, res) => {
   const id = req.user._id;
-  const [informacje, okresy, dziennik, conversations] = await Promise.all([db.getSummary(id), db.listPeriods(id), db.listLogs(id), db.listConversations(id)]);
+  const [informacje, okresy, dziennik, conversations, nastroj, wazneDaty, plany, tygodnie] = await Promise.all([db.getSummary(id), db.listPeriods(id), db.listLogs(id), db.listConversations(id), life.listMoods(id), life.listDates(id), life.listFollowUps(id), life.listWeeks(id)]);
   const rozmowy = await Promise.all(conversations.map(async (c) => ({ ...c, wiadomosci: await db.listMessages(id, c.id) })));
-  res.attachment("luna-moje-dane.json").json({ profil: db.toMe(req.user), informacje, okresy, dziennik, rozmowy });
+  res.attachment("luna-moje-dane.json").json({ profil: db.toMe(req.user), informacje, wazneDaty, plany, nastroj, tygodnie, okresy, dziennik, rozmowy });
 });
+
+// ---------- dzień, nastrój, daty, tydzień ----------
+api.get("/today", async (req, res) => { res.json(await life.getToday(req.user, localToday(req))); });
+api.post("/follow-ups/:id/open", async (req, res) => {
+  const f = await life.takeFollowUp(req.user._id, req.params.id);
+  if (!f) return bad(res, "Ta sprawa jest już zamknięta.", 404);
+  const conversationId = await db.createConversation(req.user._id, f.title);
+  await db.addMessage(req.user._id, conversationId, "assistant", f.question);
+  res.json({ conversationId });
+});
+api.delete("/follow-ups/:id", async (req, res) => { await life.takeFollowUp(req.user._id, req.params.id); res.json({ ok: true }); });
+
+const MoodBody = z.object({ score: z.number().int().min(1).max(5), factors: z.array(z.enum(Object.keys(FACTORS) as Factor[])).max(10), note: z.string().trim().max(500) });
+api.get("/moods", async (req, res) => { res.json(await life.listMoods(req.user._id)); });
+api.put("/moods/:date", async (req, res) => {
+  const { date } = req.params;
+  if (!isDate(date) || date > localToday(req)) return bad(res, "Nieprawidłowa data.");
+  const p = MoodBody.safeParse(req.body);
+  if (!p.success) return bad(res, "Wybierz nastrój.");
+  await life.saveMood(req.user._id, { date, ...p.data, factors: [...new Set(p.data.factors)] });
+  res.json(await life.listMoods(req.user._id));
+});
+api.delete("/moods/:date", async (req, res) => { await life.deleteMood(req.user._id, req.params.date); res.json(await life.listMoods(req.user._id)); });
+
+const DateBody = z.object({
+  kind: z.enum(Object.keys(DATE_KINDS) as DateKind[]), who: z.string().trim().max(60),
+  day: z.number().int().min(1).max(31), month: z.number().int().min(1).max(12), year: z.number().int().min(1900).max(2100).nullable(),
+}).refine((d) => d.day <= daysIn(d.month));
+api.get("/dates", async (req, res) => { res.json(await life.listDates(req.user._id)); });
+api.post("/dates", async (req, res) => {
+  const p = DateBody.safeParse(req.body);
+  if (!p.success) return bad(res, "Sprawdź datę.");
+  await life.saveDate(req.user._id, p.data);
+  res.json(await life.listDates(req.user._id));
+});
+api.delete("/dates/:id", async (req, res) => { await life.deleteDate(req.user._id, req.params.id); res.json(await life.listDates(req.user._id)); });
+
+const weekly = async (req: Request) => {
+  const current = weekStart(localToday(req));
+  return { weeks: await life.listWeeks(req.user._id), current, messages: (await life.weekMessages(req.user._id, current)).length };
+};
+api.get("/weekly", async (req, res) => { res.json(await weekly(req)); });
+api.post("/weekly", async (req, res) => {
+  // Liczy się do dziennego limitu, bo to też zapytanie do modelu.
+  if (!await db.countMessage(req.user._id, LIMIT)) return bad(res, "To już limit na dziś. Wróć jutro!", 429);
+  try {
+    if (!await makeWeek(req.user, weekStart(localToday(req)))) return bad(res, `Napisz w tym tygodniu jeszcze trochę. Potrzebuję co najmniej ${MIN_MESSAGES} wiadomości.`);
+  } catch (e) {
+    if (e instanceof ChatFailure) return bad(res, e.message, 502);
+    throw e;
+  }
+  res.json(await weekly(req));
+});
+pushRoutes(api);
 
 // ---------- rozmowy ----------
 api.get("/conversations", async (req, res) => { res.json(await db.listConversations(req.user._id)); });

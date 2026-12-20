@@ -26,6 +26,8 @@ function reply(body: any): Block[] {
   ];
   if (/czarne włosy/.test(said)) return [{ tool: "update_appearance", input: { whose: "user", hairColor: "black", eyes: "blue" } }];
   if (/okulary/.test(said)) return [{ tool: "update_appearance", input: { whose: "user", glasses: "round", freckles: "yes", hairStyle: "bun", hairColor: "ginger" } }];
+  if (/egzamin/.test(said)) return [{ tool: "plan_follow_up", input: { whose: "user", kind: "plan", title: "Egzamin z matematyki", question: "Jak poszedł Ci egzamin z matematyki?", date: ago(-1) } }];
+  if (/urodziny Kuby/.test(said)) return [{ tool: "save_date", input: { kind: "birthday", who: "Kuba", day: 24, month: 12 } }];
   if (/źle mi/.test(said)) return [{ tool: "show_support", input: { kind: "crisis" } }];
   if (/mam 14 lat/.test(said)) return [{ tool: "set_teen_mode", input: {} }];
   return [{ text: "brak" }];
@@ -40,6 +42,12 @@ export const fake = createServer(async (req, res) => {
   // Test awarii: najpierw kilka błędów 503, jak w prawdziwym API.
   if (outage.left > 0) { outage.left--; res.writeHead(503).end("content safety screening is temporarily unavailable"); return; }
   if (!body.stream) {
+    if (!body.tools) {
+      const content = `Oto podsumowanie: ${JSON.stringify({ headline: "To był pełny i dobry tydzień.", happened: ["Masz już za sobą dużo nauki.", "Kuba zagrał Ci nową piosenkę."], wins: ["Udało Ci się wyspać."], remember: ["W poniedziałek czeka Cię egzamin."] })}`;
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ id: "c1", object: "chat.completion", created: 1, model: body.model, choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content } }] }));
+      return;
+    }
     const calls = reply(body).flatMap((b, i) => ("tool" in b ? [{ id: `call_${i}`, type: "function", function: { name: b.tool, arguments: JSON.stringify(b.input) } }] : []));
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ id: "c1", object: "chat.completion", created: 1, model: body.model, choices: [{ index: 0, finish_reason: calls.length ? "tool_calls" : "stop", message: { role: "assistant", content: calls.length ? null : "brak", ...(calls.length && { tool_calls: calls }) } }] }));

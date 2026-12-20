@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, Response, Router } from "express";
 import { CodeChallengeMethod, OAuth2Client } from "google-auth-library";
-import { createSession, deleteSession, sessionUser, upsertUser, type User } from "./db.ts";
+import { createSession, deleteSession, openSession, upsertUser, type SessionDoc, type User } from "./db.ts";
 import { APP_URL, PROD } from "./config.ts";
 
 const DEV_LOGIN = !PROD && process.env.DEV_LOGIN === "1";
@@ -18,14 +18,14 @@ const cookies = (req: Request): Record<string, string> =>
 const cookieOpts = { httpOnly: true, sameSite: "lax", secure: APP_URL.startsWith("https://"), path: "/" } as const;
 
 declare global {
-  namespace Express { interface Request { user: User } }
+  namespace Express { interface Request { user: User; session: SessionDoc } }
 }
 
 export async function requireUser(req: Request, res: Response, next: NextFunction) {
   const token = cookies(req).luna_session;
-  const user = token && await sessionUser(hash(token));
-  if (!user) { res.status(401).json({ error: "Zaloguj się ponownie." }); return; }
-  req.user = user;
+  const found = token && await openSession(hash(token));
+  if (!found) { res.status(401).json({ error: "Zaloguj się ponownie." }); return; }
+  Object.assign(req, found);
   next();
 }
 

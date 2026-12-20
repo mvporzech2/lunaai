@@ -1,6 +1,6 @@
 # Luna
 
-Czat z AI, który sam prowadzi notatki o Twoim życiu. Zakładki: Rozmowa, Informacje (notatki i postać 3D), Zdrowie (dla kobiet, które ją wybiorą) i Profil.
+Czat z AI, który sam prowadzi notatki o Twoim życiu. Zakładki: Rozmowa (z dyktowaniem, kartami na dziś i szybkim nastrojem), Dziennik (nastrój, wykres, podsumowanie tygodnia), Informacje (notatki, ważne daty, postać 3D, model ze zdjęcia), Zdrowie (dla kobiet, które ją wybiorą, z raportem dla lekarza) i Profil (jasny lub ciemny motyw, powiadomienia, blokada PIN-em lub odciskiem palca; zapomniany PIN zmienisz linkiem z maila).
 
 ## Uruchomienie
 
@@ -19,7 +19,10 @@ Czat z AI, który sam prowadzi notatki o Twoim życiu. Zakładki: Rozmowa, Infor
 - `server/prompts.ts`: zasady Luny, osobno dla osób poniżej i powyżej 18 lat.
 - `server/ai.ts`: model i narzędzia, którymi Luna zapisuje notatki, kalendarz i wygląd postaci.
 - `server/db.ts`, `server/mongo.ts`: MongoDB.
-- `shared/look.ts`: lista cech postaci. `src/figure.ts` i `src/Avatar3D.tsx`: jej kształty i animacje.
+- `shared/look.ts`: lista cech postaci. `src/toon.ts` i `src/Avatar3D.tsx`: stylizowana postać z pakietu Quaternius (CC0), z ubraniami robionymi w przeglądarce, opis w [tools/avatar/README.md](tools/avatar/README.md).
+- `src/photo.ts`: model ze zdjęcia. Rozpoznawanie twarzy (MediaPipe) działa w przeglądarce, zdjęcie nie trafia na serwer, a gotowy model zostaje w IndexedDB tego urządzenia do wylogowania.
+- `server/mail.ts`: maile (Resend) i ich szablon w stylu Luny. `src/theme.ts`: jasny, ciemny albo systemowy motyw.
+- `server/life.ts`, `server/weekly.ts`, `server/push.ts`, `server/lock.ts`: nastrój, ważne daty, powroty do tematów, podsumowanie tygodnia, powiadomienia i blokada.
 - `shared/flo.ts`: odczyt eksportu z Flo (JSON, TXT). Flo nie publikuje opisu formatu.
 - `shared/cycle.ts`: obliczenia cyklu i prognozy.
 
@@ -41,5 +44,6 @@ Wdrożenie w internecie: [VERCEL.md](VERCEL.md). `server/app.ts` to wspólne API
   Potem wpisz w `NVIDIA_BASE_URL` adres płatnego dostawcy tego modelu albo własnego serwera NIM.
 - Sprawdź odpowiedzi z prawdziwym modelem, zwłaszcza dla osób poniżej 18 lat.
 - Adres HTTPS w `APP_URL`, `npm run build`, `npm start`, baza z kopiami zapasowymi.
+- Dyktowanie korzysta z rozpoznawania mowy przeglądarki. Chrome i Safari mogą wysyłać nagranie do Google lub Apple. Firefox go nie obsługuje.
 - Polityka prywatności i regulamin. Dane o zdrowiu to w RODO dane szczególnej kategorii.
 - Osoby poniżej 16 lat: w Polsce potrzebna jest zgoda rodzica. Teraz to tylko pole do zaznaczenia, bez weryfikacji.

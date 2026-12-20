@@ -12,7 +12,7 @@ export const LOOK = define({
   } },
   hairColor: { label: "Kolor włosów", options: {
     black: { label: "czarne", hex: "#23202b" }, dark_brown: { label: "ciemnobrązowe", hex: "#4a2f27" }, brown: { label: "brązowe", hex: "#7a4b32" },
-    light_brown: { label: "jasnobrązowe", hex: "#a87648" }, blonde: { label: "blond", hex: "#eac06c" }, platinum: { label: "platynowe", hex: "#f2e6cb" },
+    light_brown: { label: "jasnobrązowe", hex: "#a87648" }, blonde: { label: "blond", hex: "#dcb777" }, platinum: { label: "platynowe", hex: "#f2e6cb" },
     ginger: { label: "rude", hex: "#d9682f" }, auburn: { label: "kasztanowe", hex: "#8a3a27" }, red: { label: "czerwone", hex: "#c22f3d" },
     pink: { label: "różowe", hex: "#f08bb4" }, purple: { label: "fioletowe", hex: "#8a62c9" }, blue: { label: "niebieskie", hex: "#3f7fd6" },
     green: { label: "zielone", hex: "#3f9c74" }, gray: { label: "siwe", hex: "#a9adb8" }, white: { label: "białe", hex: "#f3f3f5" },
@@ -29,7 +29,7 @@ export const LOOK = define({
   glasses: { label: "Okulary", options: { none: { label: "bez okularów" }, round: { label: "okrągłe" }, square: { label: "prostokątne" } } },
   freckles: { label: "Piegi", options: { no: { label: "bez piegów" }, yes: { label: "piegi" } } },
   facialHair: { label: "Zarost", options: { none: { label: "bez zarostu" }, mustache: { label: "wąsy" }, beard: { label: "broda" } } },
-  outfit: { label: "Ubranie", options: { tshirt: { label: "koszulka" }, hoodie: { label: "bluza" }, shirt: { label: "koszula" }, dress: { label: "sukienka" } } },
+  outfit: { label: "Ubranie", options: { tshirt: { label: "koszulka" }, hoodie: { label: "bluza" }, shirt: { label: "koszula" }, dress: { label: "spódnica i koszula" }, jacket: { label: "kurtka" }, suit: { label: "garnitur" } } },
   outfitColor: { label: "Kolor ubrania", options: {
     white: { label: "biały", hex: "#f6f7fb" }, black: { label: "czarny", hex: "#2a2d3a" }, gray: { label: "szary", hex: "#9aa3b5" }, navy: { label: "granatowy", hex: "#2f4379" },
     blue: { label: "niebieski", hex: "#5b9be8" }, teal: { label: "morski", hex: "#2f9fae" }, green: { label: "zielony", hex: "#63ad7a" }, yellow: { label: "żółty", hex: "#ffc65c" },

@@ -1,0 +1,11 @@
+{
+  "name": "Luna",
+  "short_name": "Luna",
+  "description": "Rozmawiaj o swoim życiu, a Luna zadba o notatki.",
+  "lang": "pl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#eaf2fb",
+  "theme_color": "#eaf2fb",
+  "icons": [{ "src": "/logo-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

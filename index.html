@@ -7,7 +7,12 @@
     <meta name="description" content="Rozmawiaj o swoim życiu, a Luna zadba o notatki." />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Skrypty mogą łączyć się tylko z Luną. Pilnuje to m.in., żeby biblioteka rozpoznająca twarz niczego nie wysyłała. -->
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <title>Luna</title>
+    <!-- Motyw ustawiamy przed pierwszym malowaniem, żeby ciemny ekran nie mignął na jasno. -->
+    <script>try{var t=localStorage.getItem("luna-motyw");if(t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.dataset.theme="dark"}catch(e){}</script>
   </head>
   <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>

@@ -106,7 +106,7 @@ export function Onboarding({ me, onDone }: { me: Me; onDone: (m: Me) => void }) 
     },
     {
       title: "Poznaj swoją postać", hint: "Dopasuj ją teraz albo później napisz mi, jak wyglądasz.",
-      body: <><Avatar look={look} gender={gender} height={Number(height) || 168} /><LookEditor look={look} gender={gender} onChange={(c) => setLook((l) => ({ ...l, ...c }))} /></>,
+      body: <><Avatar look={look} gender={gender} height={Number(height) || 168} age={years || 25} /><LookEditor look={look} gender={gender} onChange={(c) => setLook((l) => ({ ...l, ...c }))} /></>,
       check: () => "",
     },
     {

@@ -1,12 +1,13 @@
 import { parseFlo, type FloPreview } from "../shared/flo.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronLeft, ChevronRight, Droplet, Upload } from "lucide-react";
+import { ChevronLeft, ChevronRight, Droplet, FileText, Upload } from "lucide-react";
 import type { Me } from "../shared/types.ts";
 import { addDays, analyze, calendarDays, diffDays, type Analysis, type DayKind, type Period } from "../shared/cycle.ts";
 import { LOG_GROUPS, tagLabel, type DayLog, type LogGroup } from "../shared/log.ts";
 import { api, message, today as localToday } from "./api.ts";
 import { Modal, Page, useToast } from "./ui.tsx";
+import { ReportModal } from "./Report.tsx";
 import { FLO_EMPTY, FLO_MAX, FloPicker } from "./FloPicker.tsx";
 
 type Data = { periods: Period[]; logs: DayLog[] };
@@ -33,7 +34,7 @@ export function HealthPage({ me, version }: { me: Me; version: number }) {
   const [data, setData] = useState<Data>();
   const [revision, setRevision] = useState(0);
   const [selected, setSelected] = useState(today);
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState(false), [reporting, setReporting] = useState(false);
   // Nowa rewizja odświeża też formularz dnia, np. gdy AI dopisało objawy.
   const replace = (d: Data) => { setData(d); setRevision((r) => r + 1); };
   useEffect(() => { api<Data>("GET", "/health").then(replace, (e) => toast(message(e))); }, [version, toast]);
@@ -51,7 +52,10 @@ export function HealthPage({ me, version }: { me: Me; version: number }) {
     <Page>
       <header className="title-row">
         <h1>Zdrowie</h1>
-        <button className="secondary" onClick={() => setImporting(true)}><Upload size={17} /> Importuj z Flo</button>
+        <div className="set-actions">
+          <button className="secondary" onClick={() => setReporting(true)}><FileText size={17} /> Raport dla lekarza</button>
+          <button className="secondary" onClick={() => setImporting(true)}><Upload size={17} /> Importuj z Flo</button>
+        </div>
       </header>
       <div className="health-grid">
         <section className="cycle card">
@@ -67,6 +71,7 @@ export function HealthPage({ me, version }: { me: Me; version: number }) {
         <Insights a={a} data={data} />
       </div>
       <p className="muted note">Prognozy to szacunki na podstawie Twoich wpisów. Nie służą jako antykoncepcja i nie zastępują porady lekarza.</p>
+      {reporting && <ReportModal me={me} data={data} onClose={() => setReporting(false)} />}
       {importing && <ImportModal minor={me.minor} onClose={() => setImporting(false)} onDone={(d) => { replace(d); setImporting(false); }} />}
     </Page>
   );

@@ -3,11 +3,13 @@ import OpenAI from "openai";
 import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/resources/chat/completions";
 import { z } from "zod";
 import * as db from "./db.ts";
+import * as life from "./life.ts";
 import { appData, notesPrompt, systemPrompt } from "./prompts.ts";
 import { CATEGORIES, RELATIONSHIPS, type ChatAction, type ChatMeta, type Message, type SupportKind } from "../shared/types.ts";
 import { addDays, diffDays, isDate } from "../shared/cycle.ts";
 import { cleanTags, LOG_GROUPS, type LogGroup } from "../shared/log.ts";
 import { cleanLook, LOOK, LOOK_KEYS, lookLabel } from "../shared/look.ts";
+import { DATE_KINDS, dateTitle, daysIn } from "../shared/life.ts";
 import { AI_MODEL, AI_URL } from "./config.ts";
 
 // Luna 3.5 to nazwa w aplikacji; działa na NVIDIA Nemotron 3.5 Super VL 120B A12B (API zgodne z OpenAI).
@@ -112,6 +114,39 @@ export async function buildTools(uid: string, today: string, emit: Pick<ChatEven
       },
     }),
     tool({
+      name: "save_date",
+      description: "Zapisuje coroczną ważną datę: urodziny, imieniny lub rocznicę. Tylko gdy użytkownik podał dzień i miesiąc.",
+      inputSchema: z.object({
+        kind: z.enum(keys(DATE_KINDS)).describe(Object.entries(DATE_KINDS).map(([k, l]) => `${k} = ${l}`).join(", ")),
+        who: z.string().trim().max(60).describe("Imię osoby z notatek w mianowniku, np. „Kuba”; dla rocznicy imię partnera lub czego dotyczy; puste, gdy chodzi o użytkownika"),
+        day: z.number().int().min(1).max(31), month: z.number().int().min(1).max(12),
+        year: z.number().int().min(1900).max(2100).nullable().optional().describe("Rok urodzenia lub początku, tylko gdy padł w rozmowie"),
+      }),
+      run: async (i) => {
+        if (i.day > daysIn(i.month)) throw new Error("Nie ma takiego dnia w tym miesiącu.");
+        await life.saveDate(uid, { kind: i.kind, who: i.who, day: i.day, month: i.month, year: i.year ?? null });
+        emit.action({ kind: "date", text: dateTitle(i) });
+        return "Zapisano.";
+      },
+    }),
+    tool({
+      name: "plan_follow_up",
+      description: "Planuje, że Luna sama wróci do sprawy. plan: wydarzenie w konkretnym dniu (egzamin, wizyta, randka, wyjazd). topic: niedokończona sprawa, o którą warto zapytać za kilka dni (kłótnia, choroba, trudna decyzja).",
+      inputSchema: z.object({
+        whose, kind: z.enum(["plan", "topic"]), title: short(80).describe("Krótka nazwa w mianowniku, np. „Egzamin z matematyki”, „Kłótnia z mamą”"),
+        question: short(160).describe("Jedno naturalne pytanie po polsku, które Luna zada później, np. „Jak poszedł Ci egzamin z matematyki?”"),
+        date: z.string().refine(isDate, "Data musi mieć format RRRR-MM-DD").describe("plan: dzień wydarzenia; topic: dzień, w którym zapytać, zwykle za 2 lub 3 dni"),
+      }),
+      run: async (i) => {
+        if (i.whose !== "user") return NOT_USER;
+        const ahead = diffDays(i.date, today);
+        if (ahead < (i.kind === "plan" ? 0 : 1) || ahead > 400) throw new Error("Data musi być w przyszłości.");
+        await life.saveFollowUp(uid, { kind: i.kind, title: i.title, question: i.question, date: i.date }, today);
+        emit.action({ kind: "plan", text: i.kind === "plan" ? `Plan: ${i.title}` : `Wrócę do tego: ${i.title}` });
+        return "Zaplanowano.";
+      },
+    }),
+    tool({
       name: "show_support",
       description: "Pokazuje kartę z polskimi numerami pomocy. crisis: kryzys emocjonalny, myśli samobójcze, samookaleczanie. violence: przemoc, wykorzystywanie, szantaż. emergency: bezpośrednie zagrożenie życia.",
       inputSchema: z.object({ kind: z.enum(["crisis", "violence", "emergency"]) }),
@@ -212,6 +247,12 @@ function explain(e: unknown): ChatFailure {
   return new ChatFailure("Coś poszło nie tak. Spróbuj ponownie.");
 }
 
+function connection(): OpenAI {
+  const { NVIDIA_API_KEY } = process.env;
+  if (!NVIDIA_API_KEY) throw new ChatFailure("Luna nie jest połączona. Uzupełnij NVIDIA_API_KEY w pliku .env i uruchom aplikację ponownie.");
+  return (client ??= new OpenAI({ apiKey: NVIDIA_API_KEY, baseURL: AI_URL, timeout: 60_000, maxRetries: 0 }));
+}
+
 const RETRY_MS = Number(process.env.AI_RETRY_MS || 20_000);
 /** Serwery NVIDIA miewają krótkie awarie (500, 502, 503, 504). Ponawiamy przez ok. 20 s, zanim pokażemy błąd. */
 async function patiently<T>(signal: AbortSignal, request: () => Promise<T>): Promise<T> {
@@ -224,6 +265,21 @@ async function patiently<T>(signal: AbortSignal, request: () => Promise<T>): Pro
       if (!outage || signal.aborted || Date.now() + wait > until) throw e;
       await sleep(wait, undefined, { signal });
     }
+  }
+}
+
+/** Jedno pytanie bez rozmowy i narzędzi, np. o podsumowanie tygodnia. */
+export async function complete(system: string, user: string): Promise<string> {
+  const signal = AbortSignal.timeout(90_000);
+  try {
+    const { choices: [choice] } = await patiently(signal, () => connection().chat.completions.create({
+      model: AI_MODEL, messages: [{ role: "system", content: system }, { role: "user", content: user }], stream: false, max_tokens: 2048, reasoning_effort: "none", temperature: 0.3,
+    }, { signal }));
+    return choice?.message.content ?? "";
+  } catch (e) {
+    if (e instanceof ChatFailure) throw e;
+    console.error("Błąd AI:", e instanceof Error ? e.message : e);
+    throw explain(e);
   }
 }
 
@@ -255,9 +311,7 @@ async function takeNotes(ai: OpenAI, tools: Tool[], messages: ChatCompletionMess
 }
 
 export async function chat(user: db.User, history: Message[], today: string, events: ChatEvents, signal: AbortSignal): Promise<{ text: string; meta: ChatMeta }> {
-  const { NVIDIA_API_KEY } = process.env;
-  if (!NVIDIA_API_KEY) throw new ChatFailure("Luna nie jest połączona. Uzupełnij NVIDIA_API_KEY w pliku .env i uruchom aplikację ponownie.");
-  const ai = (client ??= new OpenAI({ apiKey: NVIDIA_API_KEY, baseURL: AI_URL, timeout: 60_000, maxRetries: 0 }));
+  const ai = connection();
 
   let text = "";
   const actions: ChatAction[] = [];
@@ -275,6 +329,8 @@ export async function chat(user: db.User, history: Message[], today: string, eve
       buildTools(user._id, today, { action, support(k) { meta.support = k; events.support(k); } }), appData(user, today),
     ]);
     let recent = history.slice(-HISTORY);
+    // Gdy rozmowę zaczęła Luna, jej pytanie musi zostać, bo bez niego odpowiedź nie ma sensu.
+    if (history.length < HISTORY && recent[0]?.role === "assistant") recent = [{ id: "", role: "user", content: "(otwieram rozmowę)", meta: {} }, ...recent];
     while (recent.length > 1 && recent[0].role !== "user") recent = recent.slice(1);
     const withData = (list: Message[]): ChatCompletionMessageParam[] => [
       ...list.slice(0, -1).map((m) => ({ role: m.role, content: m.content })),

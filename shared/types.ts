@@ -18,12 +18,14 @@ export type Me = {
   email: string; picture: string | null; onboarded: boolean;
   name: string; gender: Gender | null; age: number | null; height: number | null; relationship: Relationship | null; look: Look;
   minor: boolean; hasHealth: boolean;
+  /** Czy aplikacja jest zablokowana PIN-em i czy powiadomienia mogą pokazywać szczegóły. */
+  pin: boolean; pushDetails: boolean;
 };
 export type Fact = { id: string; category: Category; label: string; value: string };
 export type Person = { id: string; name: string; relation: string; summary: string; facts: Fact[] };
 export type Summary = { facts: Fact[]; people: Person[] };
 export type Conversation = { id: string; title: string; updated_at: string };
 export type Message = { id: string; role: "user" | "assistant"; content: string; meta: ChatMeta };
-export type ChatAction = { kind: "note" | "person" | "health" | "profile" | "look"; text: string };
+export type ChatAction = { kind: "note" | "person" | "health" | "profile" | "look" | "date" | "plan"; text: string };
 export type SupportKind = "crisis" | "violence" | "emergency";
 export type ChatMeta = { actions?: ChatAction[]; support?: SupportKind };

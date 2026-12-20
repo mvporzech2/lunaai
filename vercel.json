@@ -41,5 +41,11 @@
     "env": {
       "NODEJS_HELPERS": "0"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron",
+      "schedule": "0 16 * * *"
+    }
+  ]
 }

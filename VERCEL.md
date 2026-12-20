@@ -33,6 +33,9 @@ Na vercel.com otwórz projekt, potem **Settings → Environment Variables**. Dod
 | `GOOGLE_CLIENT_ID` | ten sam co w `.env` |
 | `GOOGLE_CLIENT_SECRET` | ten sam co w `.env` |
 | `APP_URL` | `https://www.lunaapp.pl` |
+| `RESEND_API_KEY` | klucz z [resend.com](https://resend.com) (darmowy plan: 3000 maili miesięcznie). Potrzebny do maila „Nie pamiętam PIN-u”. |
+| `MAIL_FROM` | nadawca, np. `Luna <pin@lunaapp.pl>`. Domenę `lunaapp.pl` trzeba najpierw dodać i potwierdzić w Resend (**Domains**, rekordy DNS). |
+| `CRON_SECRET` | nieobowiązkowe: dowolny długi losowy ciąg. Vercel sam dołącza go do codziennego wywołania `/api/cron`, a obcy nie wywołają go bez niego. |
 
 Klucze, hasła i `MONGODB_URI` oznacz jako tajne (Secret lub Sensitive). Nie dodawaj `DEV_LOGIN` ani `PORT`.
 
@@ -66,4 +69,7 @@ Otwórz https://www.lunaapp.pl/api/auth/options. Poprawny wynik to `{"google":tr
 | `"google":false` | Brak kluczy Google. Po dodaniu opublikuj jeszcze raz. |
 | `redirect_uri_mismatch` | Adres w Google nie zgadza się z `APP_URL`, np. brakuje `www`. |
 | „Otwórz aplikację pod adresem…” | Strona jest otwarta pod innym adresem niż `APP_URL`, np. `*.vercel.app`. |
+| Brak przypomnień | Na iPhonie powiadomienia działają tylko po dodaniu Luny do ekranu początkowego (Udostępnij → Do ekranu początkowego). Wysyłka idzie raz dziennie, o 16:00 UTC (`vercel.json`). |
+| „Wysyłka maili nie jest jeszcze skonfigurowana” | Brak `RESEND_API_KEY`. Po dodaniu opublikuj jeszcze raz. |
+| Mail z PIN-em nie dochodzi | Sprawdź Spam. W Resend → **Logs** widać każdą wysyłkę; domena z `MAIL_FROM` musi mieć status Verified. |
 | Inny błąd | Na vercel.com otwórz **Logs** w projekcie. |

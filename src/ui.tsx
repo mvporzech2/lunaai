@@ -67,7 +67,7 @@ export function Choice<T extends string>({ options, value, onChange, label }: { 
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = ref.current!; d.showModal(); return () => d.close(); }, []);
+  useEffect(() => { const d = ref.current!; d.showModal(); d.querySelector<HTMLElement>("[autofocus], .modal-body > :not(header) input, .modal-body > :not(header) button")?.focus(); return () => d.close(); }, []);
   return (
     <dialog ref={ref} className="modal" aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => e.target === ref.current && onClose()}>
       <motion.div className="modal-body" initial={{ opacity: 0, y: 40, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}>

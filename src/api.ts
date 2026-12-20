@@ -22,6 +22,7 @@ const request = async (method: string, path: string, body?: unknown, signal?: Ab
   }
   if (!res.ok) {
     const data = await res.json().catch(() => null);
+    if (res.status === 423) dispatchEvent(new Event("luna-lock"));
     throw new ApiError(data?.error ?? "Coś poszło nie tak. Spróbuj ponownie.", res.status);
   }
   return res;

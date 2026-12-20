@@ -1,4 +1,4 @@
-import { MongoClient, ObjectId, type Collection, type Db } from "mongodb";
+import { MongoClient, ObjectId, type Collection, type Db, type Document } from "mongodb";
 import type { Category, ChatMeta, Conversation, Gender, Me, Message, Person, Relationship, Summary } from "../shared/types.ts";
 import type { Look } from "../shared/look.ts";
 import { addDays, diffDays, type Period } from "../shared/cycle.ts";
@@ -10,9 +10,12 @@ export type User = {
   age: number | null; age_set_at: Date | null; height: number | null; relationship: Relationship | null; look: Look;
   health_tab: boolean; teen_flag: boolean; parent_consent: boolean; consent_at: Date | null; created_at: Date;
   chat_lock?: { id: string; until: Date };
+  pin?: { salt: string; hash: string; fails: number; until: Date | null };
+  pin_reset?: { hash: string; until: Date; sent_at: Date };
+  push_details?: boolean; reminded_on?: string;
 };
 type Owned = { _id: string; user_id: string };
-type SessionDoc = { _id: string; user_id: string; expires_at: Date };
+export type SessionDoc = { _id: string; user_id: string; expires_at: Date; unlocked_until?: Date; challenge?: string };
 type ConversationDoc = Owned & { title: string; updated_at: Date };
 type MessageDoc = Owned & { conversation_id: string; role: "user" | "assistant"; content: string; meta: ChatMeta; created_at: Date };
 type UsageDoc = { _id: string; user_id: string; count: number; expires_at: Date };
@@ -21,7 +24,10 @@ type FactDoc = Owned & { person_id: string | null; key: string; category: Catego
 type PeriodDoc = Owned & { start: string; end: string | null };
 type LogDoc = Owned & DayLog;
 
-let client: MongoClient | undefined;
+let client: MongoClient | undefined, database: Db;
+/** Kolekcja dla modułów poza tym plikiem. Nowa kolekcja z danymi osoby musi trafić też na listę OWNED. */
+export const collection = <T extends Document>(name: string) => database.collection<T>(name);
+export const OWNED = ["conversations", "messages", "usage", "people", "facts", "periods", "day_logs", "moods", "dates", "follow_ups", "weeks", "push", "passkeys"];
 let users: Collection<User>, sessions: Collection<SessionDoc>, conversations: Collection<ConversationDoc>, messages: Collection<MessageDoc>,
   usage: Collection<UsageDoc>, people: Collection<PersonDoc>, facts: Collection<FactDoc>, periods: Collection<PeriodDoc>, logs: Collection<LogDoc>;
 
@@ -30,12 +36,12 @@ export async function connect(uri: string, name = process.env.MONGODB_DB || "lun
   client = new MongoClient(uri, { serverSelectionTimeoutMS: 8000, ignoreUndefined: true, ...(maxIdleTimeMS && { maxIdleTimeMS }) });
   onClient?.(client);
   await client.connect();
-  const db: Db = client.db(name);
+  const db = (database = client.db(name));
   users = db.collection("users"); sessions = db.collection("sessions"); conversations = db.collection("conversations");
   messages = db.collection("messages"); usage = db.collection("usage"); people = db.collection("people");
   facts = db.collection("facts"); periods = db.collection("periods"); logs = db.collection("day_logs");
   await Promise.all([
-    users.createIndex({ google_sub: 1 }, { unique: true }),
+    users.createIndex({ google_sub: 1 }, { unique: true }), users.createIndex({ "pin_reset.hash": 1 }, { sparse: true }),
     sessions.createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }), sessions.createIndex({ user_id: 1 }),
     conversations.createIndex({ user_id: 1, updated_at: -1 }),
     messages.createIndex({ conversation_id: 1, _id: 1 }), messages.createIndex({ user_id: 1 }),
@@ -44,6 +50,11 @@ export async function connect(uri: string, name = process.env.MONGODB_DB || "lun
     facts.createIndex({ user_id: 1, person_id: 1, key: 1 }, { unique: true }),
     periods.createIndex({ user_id: 1, start: 1 }, { unique: true }),
     logs.createIndex({ user_id: 1, date: 1 }, { unique: true }),
+    db.collection("moods").createIndex({ user_id: 1, date: 1 }, { unique: true }),
+    db.collection("dates").createIndex({ user_id: 1, key: 1 }, { unique: true }),
+    db.collection("follow_ups").createIndex({ user_id: 1, key: 1 }, { unique: true }),
+    db.collection("weeks").createIndex({ user_id: 1, week: 1 }, { unique: true }),
+    db.collection("push").createIndex({ user_id: 1 }), db.collection("passkeys").createIndex({ user_id: 1 }),
   ]);
 }
 export const close = async () => { await client?.close(); };
@@ -67,6 +78,7 @@ export const hasHealth = (u: User) => u.gender === "female" && u.health_tab;
 export const toMe = (u: User): Me => ({
   email: u.email, picture: u.picture, onboarded: !!u.consent_at, name: u.name, gender: u.gender, age: currentAge(u),
   height: u.height, relationship: u.relationship, look: u.look, minor: isMinor(u), hasHealth: hasHealth(u),
+  pin: !!u.pin, pushDetails: !!u.push_details,
 });
 
 export async function getUser(id: string): Promise<User> {
@@ -104,7 +116,6 @@ export async function updateLook(id: string, look: Look) {
 export const setTeenFlag = (id: string) => users.updateOne({ _id: id }, { $set: { teen_flag: true } });
 export const adminSetAge = async (email: string, age: number) =>
   (await users.updateMany({ email }, { $set: { age, age_set_at: new Date(), teen_flag: false } })).matchedCount;
-/** Konto kasujemy na końcu: po przerwanym usuwaniu można je ponowić. */
 // Jedna odpowiedź naraz na osobę. Blokada jest w bazie, więc działa też między instancjami serwera,
 // a termin ważności zwalnia ją, gdyby instancja padła w trakcie. Musi być dłuższy niż maxDuration w vercel.json.
 const LOCK_MS = 200_000;
@@ -119,18 +130,20 @@ export async function lockChat(uid: string, waitMs: number): Promise<string | nu
   }
 }
 export async function unlockChat(uid: string, id: string) { await users.updateOne({ _id: uid, "chat_lock.id": id }, { $unset: { chat_lock: "" } }); }
+/** Konto kasujemy na końcu: po przerwanym usuwaniu można je ponowić. */
 export async function deleteUser(id: string) {
   const own = { user_id: id };
-  await Promise.all([conversations.deleteMany(own), messages.deleteMany(own), usage.deleteMany(own), people.deleteMany(own), facts.deleteMany(own), periods.deleteMany(own), logs.deleteMany(own)]);
+  await Promise.all(OWNED.map((name) => database.collection(name).deleteMany(own)));
   await users.deleteOne({ _id: id });
   await sessions.deleteMany(own);
 }
 
 export const createSession = (hash: string, userId: string, expires: number) =>
   sessions.insertOne({ _id: hash, user_id: userId, expires_at: new Date(expires) });
-export async function sessionUser(hash: string): Promise<User | null> {
-  const s = await sessions.findOne({ _id: hash, expires_at: { $gt: new Date() } });
-  return s && users.findOne({ _id: s.user_id });
+export async function openSession(hash: string): Promise<{ session: SessionDoc; user: User } | null> {
+  const session = await sessions.findOne({ _id: hash, expires_at: { $gt: new Date() } });
+  const user = session && await users.findOne({ _id: session.user_id });
+  return user ? { session, user } : null;
 }
 export const deleteSession = (hash: string) => sessions.deleteOne({ _id: hash });
 
