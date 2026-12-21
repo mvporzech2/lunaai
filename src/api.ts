@@ -13,7 +13,7 @@ const request = async (method: string, path: string, body?: unknown, signal?: Ab
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
-      method, signal, headers: { "x-today": today(), ...(body !== undefined && { "Content-Type": "application/json" }) },
+      method, signal, headers: { "x-today": today(), "x-zone": Intl.DateTimeFormat().resolvedOptions().timeZone ?? "", ...(body !== undefined && { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (e) {
@@ -31,7 +31,7 @@ export const api = async <T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   (await request(method, path, body)).json();
 
 export type ChatEvent =
-  | { type: "start"; data: { conversationId: string } } | { type: "text"; data: string } | { type: "action"; data: ChatAction }
+  | { type: "start"; data: { conversationId: string } } | { type: "text" | "fix"; data: string } | { type: "action"; data: ChatAction }
   | { type: "support"; data: SupportKind } | { type: "done"; data: null } | { type: "error"; data: string };
 
 export async function streamChat(conversationId: string | null, text: string, signal: AbortSignal, on: (e: ChatEvent) => void) {

@@ -22,7 +22,7 @@ before(async () => {
 after(async () => { fake.closeAllConnections(); fake.close(); await db.close(); await mongo.stop(); });
 
 /** Każda wiadomość to dwa zapytania: odpowiedź (bez narzędzi) i notatki (z narzędziami). */
-const last = (notes: boolean) => requests.findLast((r) => !!r.tools === notes);
+const last = (notes: boolean) => requests.findLast((r) => (notes ? !!r.tools : r.stream));
 let n = 0;
 async function person(gender: "female" | "male", age: number, healthTab = gender === "female") {
   const u = await db.upsertUser(`t${++n}`, `t${n}@test`, null, "Ala");
@@ -141,4 +141,20 @@ test("sam koniec okresu nie tworzy zmyślonego początku", async () => {
   const r = await say(u, "wczoraj skończył mi się okres");
   assert.equal((await db.listPeriods(u._id)).length, 0);
   assert.deepEqual(r.meta.actions!.map((a) => a.text), ["Dodaj początek okresu w Zdrowiu"]);
+});
+test("po pytaniu Luna nie pyta znowu, a odpowiedź przechodzi korektę", async () => {
+  const u = await person("female", 25), events: string[] = [];
+  const talk = (list: [("user" | "assistant"), string][]) => ai.chat(u, list.map(([role, content]) => ({ id: "", role, content, meta: {} })), today,
+    { text() {}, fix: (t) => events.push(t), action() {}, support() {} }, new AbortController().signal, "Europe/Warsaw");
+  await talk([["user", "hej"]]);
+  assert.doesNotMatch(last(false).messages.at(-1).content[1].text, /"godzina"/);
+  assert.match(last(true).messages.at(-1).content[1].text, /"godzina"/);
+  events.length = 0;
+  const { text } = await talk([["user", "która godzina?"]]);
+  assert.doesNotMatch(last(false).messages[0].content, /już pytałaś/);
+  assert.match(last(false).messages.at(-1).content[1].text, /"godzina":"\d\d:\d\d"/);
+  assert.match(text, /opowiadasz/);
+  assert.deepEqual(events, [text]);
+  await talk([["user", "hej"], ["assistant", "Hej! Jak dzień?"], ["user", "dobrze"]]);
+  assert.match(last(false).messages[0].content, /już pytałaś/);
 });

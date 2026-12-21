@@ -68,6 +68,7 @@ export function useChat(refreshMe: () => void) {
       await streamChat(current, text, controller.signal, (e) => {
         if (e.type === "start") setCurrent(e.data.conversationId);
         else if (e.type === "text") { got = true; update((i) => ({ ...i, content: i.content + e.data })); }
+        else if (e.type === "fix") update((i) => ({ ...i, content: e.data }));
         else if (e.type === "action") { got = changed = true; profile ||= e.data.kind === "profile" || e.data.kind === "look"; update((i) => ({ ...i, meta: { ...i.meta, actions: [...(i.meta.actions ?? []), e.data] } })); }
         else if (e.type === "support") { got = true; update((i) => ({ ...i, meta: { ...i.meta, support: e.data } })); }
         else if (e.type === "error") failure = e.data;

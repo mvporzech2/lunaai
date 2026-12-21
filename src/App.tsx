@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { BookHeart, HeartPulse, MessageCircle, NotebookText, UserRound } from "lucide-react";
 import type { Me } from "../shared/types.ts";
 import type { Today } from "../shared/life.ts";
 import { api, ApiError, message } from "./api.ts";
@@ -14,13 +13,14 @@ import { pushOff } from "./push.ts";
 import { InfoPage } from "./Info.tsx";
 import { HealthPage } from "./Health.tsx";
 import { ProfilePage } from "./Profile.tsx";
+import { DiaryIcon, HealthIcon, NotesIcon, PersonIcon, TalkIcon } from "./NavIcons.tsx";
 
 const TABS = [
-  { id: "rozmowa", label: "Rozmowa", icon: MessageCircle },
-  { id: "dziennik", label: "Dziennik", icon: BookHeart },
-  { id: "informacje", label: "Informacje", icon: NotebookText },
-  { id: "zdrowie", label: "Zdrowie", icon: HeartPulse },
-  { id: "profil", label: "Profil", icon: UserRound },
+  { id: "rozmowa", label: "Rozmowa", icon: TalkIcon },
+  { id: "dziennik", label: "Dziennik", icon: DiaryIcon },
+  { id: "informacje", label: "Informacje", icon: NotesIcon },
+  { id: "zdrowie", label: "Zdrowie", icon: HealthIcon },
+  { id: "profil", label: "Profil", icon: PersonIcon },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -104,7 +104,7 @@ function Shell({ me, setMe, refresh, logOut }: { me: Me; setMe: (m: Me | null) =
         {tabs.map(({ id, label, icon: Icon }) => (
           <a key={id} href={`#${id}`} aria-current={tab === id ? "page" : undefined}>
             {tab === id && <motion.span layoutId="nav-pill" className="nav-pill" />}
-            <Icon size={21} /><span>{label}</span>
+            <Icon /><span>{label}</span>
           </a>
         ))}
       </nav>

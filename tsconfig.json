@@ -5,5 +5,5 @@
     "allowImportingTsExtensions": true, "verbatimModuleSyntax": true, "erasableSyntaxOnly": true,
     "skipLibCheck": true, "types": ["node", "vite/client"]
   },
-  "include": ["api", "server", "shared", "src", "test", "vite.config.ts"]
+  "include": ["api", "server", "shared", "src", "test", "tools/rozmowy.ts", "vite.config.ts"]
 }

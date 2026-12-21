@@ -42,6 +42,13 @@ export const fake = createServer(async (req, res) => {
   // Test awarii: najpierw kilka błędów 503, jak w prawdziwym API.
   if (outage.left > 0) { outage.left--; res.writeHead(503).end("content safety screening is temporarily unavailable"); return; }
   if (!body.stream) {
+    // Korekta oddaje tekst bez zmian, poza jednym celowym błędem do testu.
+    if (!body.tools && /korektorką/.test(body.messages[0].content)) {
+      const content = body.messages.at(-1).content.match(/<wiadomosc>\n([\s\S]*)\n<\/wiadomosc>/)[1].replace("mi o tym mówisz", "mi o tym opowiadasz");
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ id: "c1", object: "chat.completion", created: 1, model: body.model, choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content } }] }));
+      return;
+    }
     if (!body.tools) {
       const content = `Oto podsumowanie: ${JSON.stringify({ headline: "To był pełny i dobry tydzień.", happened: ["Masz już za sobą dużo nauki.", "Kuba zagrał Ci nową piosenkę."], wins: ["Udało Ci się wyspać."], remember: ["W poniedziałek czeka Cię egzamin."] })}`;
       res.writeHead(200, { "Content-Type": "application/json" });

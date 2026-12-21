@@ -10,6 +10,7 @@ import { diffDays, isDate } from "../shared/cycle.ts";
 import { cleanTags } from "../shared/log.ts";
 import { DATE_KINDS, daysIn, FACTORS, weekStart, type DateKind, type Factor } from "../shared/life.ts";
 import * as life from "./life.ts";
+import { safeZone } from "./zegar.ts";
 import { lockRoutes, pinResetRoutes } from "./lock.ts";
 import { cronRoute, pushRoutes } from "./push.ts";
 import { makeWeek, MIN_MESSAGES } from "./weekly.ts";
@@ -48,6 +49,9 @@ function localToday(req: Request): string {
   const d = req.get("x-today");
   return isDate(d) && Math.abs(diffDays(d, utc)) <= 1 ? d : utc;
 }
+
+/** Strefa czasowa przeglądarki, żeby Luna znała godzinę użytkownika, a nie serwera. */
+const zoneOf = (req: Request) => safeZone(req.get("x-zone"));
 
 const profileFields = {
   name: z.string().trim().min(1, "Podaj imię.").max(40),
@@ -192,8 +196,8 @@ api.post("/chat", async (req, res) => {
   const alive = () => db.ownsConversation(user._id, conv);
   try {
     const { text: answer, meta } = await chat(user, await db.listMessages(user._id, conv, HISTORY), localToday(req), {
-      text: (d) => send("text", d), action: (a) => send("action", a), support: (k) => send("support", k),
-    }, abort.signal);
+      text: (d) => send("text", d), fix: (t) => send("fix", t), action: (a) => send("action", a), support: (k) => send("support", k),
+    }, abort.signal, zoneOf(req));
     if (!await alive()) return;
     if (answer || meta.actions?.length || meta.support) await db.addMessage(user._id, conv, "assistant", answer || "Gotowe.", meta);
     else await db.dropMessage(messageId, conv);

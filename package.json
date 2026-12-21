@@ -11,6 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "start": "node --env-file-if-exists=.env server/start.ts",
     "check": "tsc --noEmit",
+    "rozmowy": "node --env-file=.env tools/rozmowy.ts",
     "test": "node --test \"test/*.test.ts\"",
     "set-age": "node --env-file-if-exists=.env server/set-age.ts"
   },

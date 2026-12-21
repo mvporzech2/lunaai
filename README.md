@@ -17,6 +17,7 @@ Czat z AI, który sam prowadzi notatki o Twoim życiu. Zakładki: Rozmowa (z dyk
 ## Jak to działa
 
 - `server/prompts.ts`: zasady Luny, osobno dla osób poniżej i powyżej 18 lat.
+- `server/slownik.ts`: słownik polszczyzny (pewne poprawki, ściąga z form, wołacze). Nowy błąd Luny dopisz tutaj. `server/zegar.ts`: data, godzina i święta.
 - `server/ai.ts`: model i narzędzia, którymi Luna zapisuje notatki, kalendarz i wygląd postaci.
 - `server/db.ts`, `server/mongo.ts`: MongoDB.
 - `shared/look.ts`: lista cech postaci. `src/toon.ts` i `src/Avatar3D.tsx`: stylizowana postać z pakietu Quaternius (CC0), z ubraniami robionymi w przeglądarce, opis w [tools/avatar/README.md](tools/avatar/README.md).
@@ -26,7 +27,7 @@ Czat z AI, który sam prowadzi notatki o Twoim życiu. Zakładki: Rozmowa (z dyk
 - `shared/flo.ts`: odczyt eksportu z Flo (JSON, TXT). Flo nie publikuje opisu formatu.
 - `shared/cycle.ts`: obliczenia cyklu i prognozy.
 
-Każda wiadomość to dwa równoległe zapytania: odpowiedź i notatki. Krótkie awarie API są ponawiane przez ok. 20 s.
+Każda wiadomość to dwa równoległe zapytania, odpowiedź i notatki, a potem krótka korekta języka (do 4 zapytań, po jednym na część odpowiedzi). Styl na żywym modelu sprawdzisz przez `npm run rozmowy`. Krótkie awarie API są ponawiane przez ok. 20 s.
 
 Wiek można poprawić tylko z serwera: `npm run set-age -- adres@email 19`.
 

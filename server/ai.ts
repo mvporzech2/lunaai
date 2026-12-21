@@ -4,8 +4,10 @@ import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/reso
 import { z } from "zod";
 import * as db from "./db.ts";
 import * as life from "./life.ts";
-import { appData, notesPrompt, systemPrompt } from "./prompts.ts";
-import { CATEGORIES, RELATIONSHIPS, type ChatAction, type ChatMeta, type Message, type SupportKind } from "../shared/types.ts";
+import { appData, notesPrompt, PROOF, systemPrompt, withoutClock } from "./prompts.ts";
+import { PROOF_EXAMPLES, tidy } from "./slownik.ts";
+import { isAboutTime } from "./zegar.ts";
+import { CATEGORIES, GENDERS, RELATIONSHIPS, type ChatAction, type ChatMeta, type Message, type SupportKind } from "../shared/types.ts";
 import { addDays, diffDays, isDate } from "../shared/cycle.ts";
 import { cleanTags, LOG_GROUPS, type LogGroup } from "../shared/log.ts";
 import { cleanLook, LOOK, LOOK_KEYS, lookLabel } from "../shared/look.ts";
@@ -17,7 +19,8 @@ export const HISTORY = 30;
 const NOTE_STEPS = 4;
 let client: OpenAI | undefined;
 
-export type ChatEvents = { text(delta: string): void; action(a: ChatAction): void; support(k: SupportKind): void };
+/** fix: cała odpowiedź po korekcie; zastępuje tekst wysłany wcześniej po kawałku. */
+export type ChatEvents = { text(delta: string): void; fix?(text: string): void; action(a: ChatAction): void; support(k: SupportKind): void };
 type Tool = { spec: ChatCompletionTool; run(args: string): Promise<string> };
 /** Opis narzędzia dla modelu i sprawdzenie argumentów przed wykonaniem. */
 function tool<S extends z.ZodType>(t: { name: string; description: string; inputSchema: S; run: (i: z.output<S>) => Promise<string> }): Tool {
@@ -310,7 +313,46 @@ async function takeNotes(ai: OpenAI, tools: Tool[], messages: ChatCompletionMess
   }
 }
 
-export async function chat(user: db.User, history: Message[], today: string, events: ChatEvents, signal: AbortSignal): Promise<{ text: string; meta: ChatMeta }> {
+const PROOF_MS = 8_000;
+const words = (s: string) => s.toLocaleLowerCase("pl").match(/[\p{L}\d]+/gu) ?? [];
+/** Korekta nie może zmienić treści: te same liczby i odnośniki, podobna długość i większość tych samych słów. */
+export function sameMeaning(before: string, after: string): boolean {
+  const marks = (s: string) => (s.match(/https?:\/\/\S+|\d+/g) ?? []).join(" ");
+  const a = words(before), b = words(after), known = new Set(a.map((w) => w.slice(0, 4)));
+  if (!b.length || marks(before) !== marks(after) || Math.abs(a.length - b.length) > Math.max(4, a.length * 0.15)) return false;
+  return b.filter((w) => known.has(w.slice(0, 4))).length >= b.length * 0.75;
+}
+/** Najwyżej cztery części: krótsze model sprawdza dokładniej, a równolegle trwa to około 2 s. */
+function parts(text: string): string[] {
+  let list = text.split(/\n{2,}/);
+  while (list.length > 4) {
+    const at = list.slice(1).reduce((best, _, n) => (list[n].length + list[n + 1].length < list[best].length + list[best + 1].length ? n : best), 0);
+    list = [...list.slice(0, at), `${list[at]}\n\n${list[at + 1]}`, ...list.slice(at + 2)];
+  }
+  return list;
+}
+/** Druga para oczu: poprawia język gotowej odpowiedzi. Część, która zawiedzie, zostaje z poprawkami ze słownika. */
+async function proofread(ai: OpenAI, text: string, user: db.User, signal: AbortSignal): Promise<string> {
+  const wrap = (s: string) => `<wiadomosc>\n${s}\n</wiadomosc>`;
+  const system = `${PROOF}\n\nPłeć odbiorcy: ${user.gender ? GENDERS[user.gender] : "nieznana"}.`;
+  const examples = PROOF_EXAMPLES.flatMap(([bad, good]): ChatCompletionMessageParam[] => [{ role: "user", content: wrap(bad) }, { role: "assistant", content: good }]);
+  return (await Promise.all(parts(tidy(text)).map(async (part) => {
+    if (words(part).length < 5) return part;
+    try {
+      const { choices: [choice] } = await ai.chat.completions.create({
+        model: AI_MODEL, stream: false, max_tokens: 2048, reasoning_effort: "none", temperature: 0,
+        messages: [{ role: "system", content: system }, ...examples, { role: "user", content: wrap(part) }],
+      }, { signal, timeout: PROOF_MS });
+      const fixed = tidy((choice?.message.content ?? "").replace(/<\/?wiadomosc>/g, "").trim());
+      return choice?.finish_reason === "stop" && sameMeaning(part, fixed) ? fixed : part;
+    } catch (e) {
+      if (!signal.aborted) console.error("Korekta pominięta:", e instanceof Error ? e.message : e);
+      return part;
+    }
+  }))).join("\n\n");
+}
+
+export async function chat(user: db.User, history: Message[], today: string, events: ChatEvents, signal: AbortSignal, zone?: string): Promise<{ text: string; meta: ChatMeta }> {
   const ai = connection();
 
   let text = "";
@@ -326,15 +368,15 @@ export async function chat(user: db.User, history: Message[], today: string, eve
 
   try {
     const [tools, data] = await Promise.all([
-      buildTools(user._id, today, { action, support(k) { meta.support = k; events.support(k); } }), appData(user, today),
+      buildTools(user._id, today, { action, support(k) { meta.support = k; events.support(k); } }), appData(user, today, zone),
     ]);
     let recent = history.slice(-HISTORY);
     // Gdy rozmowę zaczęła Luna, jej pytanie musi zostać, bo bez niego odpowiedź nie ma sensu.
     if (history.length < HISTORY && recent[0]?.role === "assistant") recent = [{ id: "", role: "user", content: "(otwieram rozmowę)", meta: {} }, ...recent];
     while (recent.length > 1 && recent[0].role !== "user") recent = recent.slice(1);
-    const withData = (list: Message[]): ChatCompletionMessageParam[] => [
+    const withData = (list: Message[], block = data): ChatCompletionMessageParam[] => [
       ...list.slice(0, -1).map((m) => ({ role: m.role, content: m.content })),
-      { role: "user", content: [{ type: "text", text: list.at(-1)!.content }, { type: "text", text: data }] },
+      { role: "user", content: [{ type: "text", text: list.at(-1)!.content }, { type: "text", text: block }] },
     ];
     // O brakujący początek okresu pytamy tylko wtedy, gdy kod widzi, że go nie ma.
     const ended = (t = "") => /(sko[nń]czy\S*.{0,20}okres|okres.{0,20}sko[nń]czy)/i.test(t);
@@ -344,6 +386,12 @@ export async function chat(user: db.User, history: Message[], today: string, eve
     const ask = !noStart ? "" : ended(said.at(-1))
       ? "\n\nJeśli w ostatniej wiadomości mowa o okresie samej użytkowniczki, odpowiedz jednym krótkim zdaniem i zapytaj: „A pamiętasz, kiedy się zaczął?”. Nie zgaduj daty i nie pisz o kalendarzu."
       : "\n\nJeśli ostatnia wiadomość podaje termin, jest to POCZĄTEK okresu, o którego końcu użytkowniczka pisała wcześniej. Nie podawaj dat ani nie pisz o zapisywaniu, tylko krótko podziękuj i zapytaj, jak się czuje.";
+    // Po pytaniu Luny następne dwie odpowiedzi są bez pytań. Wyjątkiem jest bezpieczeństwo.
+    const asked = recent.filter((m) => m.role === "assistant").slice(-2).some((m) => m.content.includes("?"));
+    const quiet = asked && !ask ? "\n\nW jednej z ostatnich wiadomości już pytałaś. Tym razem nie zadawaj żadnego pytania: rozwiń temat od siebie i zakończ zdaniem oznajmującym. Wyjątek: niebezpieczeństwo, gdy musisz zapytać, czy ta osoba jest bezpieczna." : "";
+    const timely = isAboutTime(said.at(-1) ?? "");
+    const focus = timely ? "" : "\n\nOstatnia wiadomość nie dotyczy czasu: nie wspominaj o godzinie, nocy, dniu tygodnia, dacie ani świętach.";
+    const fresh = asked || recent.length > 2 ? "\n\nNie powtarzaj zdań, rad ani przykładów ze swoich wcześniejszych wiadomości w tej rozmowie. Dodaj coś nowego." : "";
     // Odpowiedź i notatki idą równolegle. Błąd notatek nie psuje rozmowy, ale mówimy o nim wprost.
     notes = takeNotes(ai, tools, [{ role: "system", content: notesPrompt(user) }, ...withData(recent.slice(-5))], signal).catch((e) => {
       if (signal.aborted) return;
@@ -352,8 +400,8 @@ export async function chat(user: db.User, history: Message[], today: string, eve
     });
     // Bez fazy rozumowania odpowiedź zaczyna się od razu. Temperatura nie wpływa na szybkość, tylko na losowość.
     const stream = await patiently(signal, () => ai.chat.completions.create({
-      model: AI_MODEL, messages: [{ role: "system", content: systemPrompt(user) + ask }, ...withData(recent)], stream: true,
-      max_tokens: 4096, reasoning_effort: "none", temperature: 0.5,
+      model: AI_MODEL, messages: [{ role: "system", content: systemPrompt(user) + focus + fresh + quiet + ask }, ...withData(recent, timely ? data : withoutClock(data))], stream: true,
+      max_tokens: 4096, reasoning_effort: "none", temperature: 0.4,
     }, { signal }));
     let finish = "";
     for await (const chunk of stream) {
@@ -367,6 +415,8 @@ export async function chat(user: db.User, history: Message[], today: string, eve
     if (!finish) throw new ChatFailure("Połączenie z Luną zostało przerwane. Spróbuj ponownie.");
     if (finish === "content_filter") push(`${text ? "\n\n" : ""}W tym nie mogę pomóc, ale chętnie porozmawiam o czymś innym.`);
     if (!text) throw new ChatFailure("Luna nie odpowiedziała. Spróbuj ponownie.");
+    const fixed = await proofread(ai, text, user, signal);
+    if (fixed !== text && !signal.aborted) { text = fixed; events.fix?.(fixed); }
     await notes;
   } catch (e) {
     await notes;
