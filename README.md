@@ -1,12 +1,13 @@
 # Luna
 
-Czat z AI, który sam prowadzi notatki o Twoim życiu. Zakładki: Rozmowa (z dyktowaniem, kartami na dziś i szybkim nastrojem), Dziennik (nastrój, wykres, podsumowanie tygodnia), Informacje (notatki, ważne daty, postać 3D, model ze zdjęcia), Zdrowie (dla kobiet, które ją wybiorą, z raportem dla lekarza) i Profil (jasny lub ciemny motyw, powiadomienia, blokada PIN-em lub odciskiem palca; zapomniany PIN zmienisz linkiem z maila).
+Czat z AI, który sam prowadzi notatki o Twoim życiu. Na pasku: Rozmowa (także ze zdjęciem i dyktowaniem), Inne i Profil. W „Inne” są kafelki: Nauka (języki i kursy na dowolny temat), Cele, Zdrowie, Spokój (oddech i pięć zmysłów), Dziennik, Wspomnienia (wyszukiwarka i oś czasu), „Pomóż mi napisać” i Informacje.
 
 ## Uruchomienie
 
 1. `npm install`
 2. Uzupełnij plik `.env` (wzór: `.env.example`):
    - **AI (Luna 3.5):** klucz `NVIDIA_API_KEY` z https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b
+   - **Nauka (Luna-1.5 Learn):** klucz `GROQ_API_KEY` z https://console.groq.com/keys. Puste = działają tylko kursy językowe.
    - **Baza:** `MONGODB_URI`, instrukcja w [MONGODB.md](MONGODB.md). Puste = lokalna baza w `data/mongo`.
    - **Google:** identyfikator OAuth typu „Aplikacja internetowa” z https://console.cloud.google.com/apis/credentials
      z adresem przekierowania `http://localhost:3000/api/auth/google/callback`
@@ -24,6 +25,9 @@ Czat z AI, który sam prowadzi notatki o Twoim życiu. Zakładki: Rozmowa (z dyk
 - `src/photo.ts`: model ze zdjęcia. Rozpoznawanie twarzy (MediaPipe) działa w przeglądarce, zdjęcie nie trafia na serwer, a gotowy model zostaje w IndexedDB tego urządzenia do wylogowania.
 - `server/mail.ts`: maile (Resend) i ich szablon w stylu Luny. `src/theme.ts`: jasny, ciemny albo systemowy motyw.
 - `server/life.ts`, `server/weekly.ts`, `server/push.ts`, `server/lock.ts`: nastrój, ważne daty, powroty do tematów, podsumowanie tygodnia, powiadomienia i blokada.
+- `server/groq.ts`, `server/learn.ts`: kursy tworzone w tle przez `openai/gpt-oss-120b`. Sześć kroków zapisywanych w bazie, co najmniej 2 minuty (`LEARN_MIN_MS`), a gotowy kurs znika po 7 dniach. `shared/languages.ts`: słówka i lekcje języków, bez AI.
+- `server/extras.ts`: cele, zdjęcia w rozmowie (najpierw ocena bezpieczeństwa, potem zapis na 30 dni), pisanie w trzech tonach, wyszukiwarka i oś czasu.
+- `src/Pluska.tsx`: maskotka Nauki. `public/okladki`: okładki kafelków.
 - `shared/flo.ts`: odczyt eksportu z Flo (JSON, TXT). Flo nie publikuje opisu formatu.
 - `shared/cycle.ts`: obliczenia cyklu i prognozy.
 

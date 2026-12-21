@@ -8,7 +8,7 @@
   ],
   "functions": {
     "api/index.ts": {
-      "maxDuration": 180
+      "maxDuration": 300
     }
   },
   "rewrites": [
@@ -46,6 +46,10 @@
     {
       "path": "/api/cron",
       "schedule": "0 16 * * *"
+    },
+    {
+      "path": "/api/learn-tick",
+      "schedule": "0 5 * * *"
     }
   ]
 }

@@ -8,6 +8,7 @@ import { LOG_GROUPS, tagLabel, type DayLog, type LogGroup } from "../shared/log.
 import { api, message, today as localToday } from "./api.ts";
 import { Modal, Page, useToast } from "./ui.tsx";
 import { ReportModal } from "./Report.tsx";
+import { BackToMore } from "./More.tsx";
 import { FLO_EMPTY, FLO_MAX, FloPicker } from "./FloPicker.tsx";
 
 type Data = { periods: Period[]; logs: DayLog[] };
@@ -50,6 +51,7 @@ export function HealthPage({ me, version }: { me: Me; version: number }) {
 
   return (
     <Page>
+      <BackToMore />
       <header className="title-row">
         <h1>Zdrowie</h1>
         <div className="set-actions">

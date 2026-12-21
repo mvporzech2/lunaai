@@ -4,6 +4,21 @@ import { createServer } from "node:http";
 
 export const requests: any[] = [];
 export const outage = { left: 0 };
+/** Odpowiedzi do sterowania z testów. */
+export const verdict = { next: "OK" }, groq = { busy: 0, wrong: [] as string[] };
+/** Atrapa Luna-1.5 Learn: plan, dział i sprawdzenie odpowiedzi. */
+function course(body: any) {
+  const p = body.response_format.json_schema.schema.properties, said: string = body.messages.at(-1).content;
+  if (p.wrong) return { wrong: groq.wrong };
+  if (p.ok) return /bomb/.test(said) ? { ok: false, reason: "Tego tematu nie poprowadzę.", title: "", units: [] } : { ok: true, reason: "", title: "Kosmos bez tajemnic", units: ["Układ Słoneczny", "Gwiazdy", "Galaktyki", "Czarne dziury"].map((title) => ({ title, covers: "podstawy, przykłady" })) };
+  const item = (type: string, question: string, answer: string, options: string[] = [], pairs: object[] = []) => ({ type, question, answer, options, pairs, why: "Tak wynika z budowy Układu Słonecznego." });
+  const items = [
+    item("choice", "Która planeta jest największa?", "Jowisz", ["Jowisz", "Mars", "Wenus", "Ziemia"]), item("truefalse", "Słońce jest gwiazdą.", "Prawda"),
+    item("match", "Połącz ciało niebieskie z opisem", "", [], [{ left: "Mars", right: "czerwona planeta" }, { left: "Saturn", right: "ma okazałe pierścienie" }, { left: "Ziemia", right: "nasz dom" }, { left: "Słońce", right: "gwiazda" }]),
+    item("order", "Ułóż zdanie", "Ziemia krąży wokół Słońca.", ["Księżyc", "szybko"]), item("write", "Jak nazywa się naturalny satelita Ziemi?", "Księżyc"), item("choice", "To pytanie jest zepsute?", "Tak", ["Nie", "Może", "Nie wiem"]),
+  ];
+  return { explain: "Układ Słoneczny to Słońce i wszystko, co wokół niego krąży.\n\nWyobraź sobie piłkę plażową i ziarnko grochu: taka jest różnica między Słońcem a Ziemią.\n\nPlanety krążą po torach zwanych orbitami.", cards: [{ front: "Orbita", back: "Tor, po którym krąży planeta" }, { front: "Gwiazda", back: "Kula gorącego gazu, która świeci" }, { front: "Satelita", back: "Ciało krążące wokół planety" }], lessons: [{ title: "Rozgrzewka", items }, { title: "Trochę trudniej", items }] };
+}
 type Block = { text: string } | { tool: string; input: unknown };
 
 function reply(body: any): Block[] {
@@ -42,6 +57,10 @@ export const fake = createServer(async (req, res) => {
   // Test awarii: najpierw kilka błędów 503, jak w prawdziwym API.
   if (outage.left > 0) { outage.left--; res.writeHead(503).end("content safety screening is temporarily unavailable"); return; }
   if (!body.stream) {
+    const send = (content: string) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ id: "c1", object: "chat.completion", created: 1, model: body.model, choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content } }] })); };
+    if (body.response_format) { if (groq.busy > 0) { groq.busy--; res.writeHead(429, { "retry-after": "0.1" }).end("{}"); return; } send(JSON.stringify(course(body))); return; }
+    if (/Oceniasz, czy zdjęcie/.test(body.messages[0].content)) { send(verdict.next); return; }
+    if (/trudną wiadomość/.test(body.messages[0].content)) { send('{"warm":"Zależy mi na Tobie i chcę to wyjaśnić.","calm":"Chcę spokojnie wrócić do wczoraj.","firm":"Nie zgadzam się na taki ton.","tip":"Wyślij to, gdy emocje opadną."}'); return; }
     // Korekta oddaje tekst bez zmian, poza jednym celowym błędem do testu.
     if (!body.tools && /korektorką/.test(body.messages[0].content)) {
       const content = body.messages.at(-1).content.match(/<wiadomosc>\n([\s\S]*)\n<\/wiadomosc>/)[1].replace("mi o tym mówisz", "mi o tym opowiadasz");

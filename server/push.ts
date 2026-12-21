@@ -44,6 +44,10 @@ async function send(sub: Sub, note: Note) {
   }
 }
 
+/** Pojedyncza wiadomość na wszystkie urządzenia tej osoby. */
+export async function notify(uid: string, note: Note) {
+  for (const s of await subs().find({ user_id: uid }).toArray()) await send(s, note);
+}
 /** Domyślnie powiadomienie nie zdradza treści, bo widać je na zablokowanym ekranie. */
 export function noteFor(cards: Card[], sunday: boolean, details: boolean): Note | null {
   const order: Card["kind"][] = ["plan", "ask", "date", "period"];
@@ -95,7 +99,7 @@ export function pushRoutes(r: Router) {
     const _id = idOf(p.data.endpoint);
     await subs().updateOne({ _id }, { $set: { user_id: req.user._id, ...p.data } }, { upsert: true });
     const sub = (await subs().findOne({ _id }))!;
-    const ok = await send(sub, { title: "Luna", body: "Powiadomienia działają. Będę pisać najwyżej raz dziennie.", url: "/#rozmowa" });
+    const ok = await send(sub, { title: "Luna", body: "Powiadomienia działają. Będę pisać najwyżej raz dziennie i wtedy, gdy skończę Twój kurs.", url: "/#rozmowa" });
     if (!ok) { await subs().deleteOne({ _id }); res.status(502).json({ error: "Usługa powiadomień nie odpowiada. Spróbuj ponownie za chwilę." }); return; }
     res.json({ ok: true });
   });

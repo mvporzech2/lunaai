@@ -31,11 +31,11 @@ export const api = async <T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   (await request(method, path, body)).json();
 
 export type ChatEvent =
-  | { type: "start"; data: { conversationId: string } } | { type: "text" | "fix"; data: string } | { type: "action"; data: ChatAction }
+  | { type: "start"; data: { conversationId: string; photo?: string } } | { type: "text" | "fix"; data: string } | { type: "action"; data: ChatAction }
   | { type: "support"; data: SupportKind } | { type: "done"; data: null } | { type: "error"; data: string };
 
-export async function streamChat(conversationId: string | null, text: string, signal: AbortSignal, on: (e: ChatEvent) => void) {
-  const res = await request("POST", "/chat", { conversationId, text }, signal);
+export async function streamChat(conversationId: string | null, text: string, photo: string | null, signal: AbortSignal, on: (e: ChatEvent) => void) {
+  const res = await request("POST", "/chat", { conversationId, text, ...(photo && { photo }) }, signal);
   const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "", finished = false;
   for (;;) {

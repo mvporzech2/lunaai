@@ -1,4 +1,4 @@
-import { currentAge, getLog, getSummary, hasHealth, isMinor, listPeriods, type User } from "./db.ts";
+import { collection, currentAge, getLog, getSummary, hasHealth, isMinor, listPeriods, type User } from "./db.ts";
 import { listDates, listFollowUps } from "./life.ts";
 import { dateTitle, nextDate } from "../shared/life.ts";
 import { CATEGORIES, GENDERS, RELATIONSHIPS } from "../shared/types.ts";
@@ -137,7 +137,7 @@ export function withoutClock(block: string): string {
   return [open, JSON.stringify({ dzisiaj: dzisiaj.slice(0, 10), ...rest }).replaceAll("<", "\\u003c"), close].join("\n");
 }
 export async function appData(u: User, today: string, zone?: string): Promise<string> {
-  const [{ facts, people }, dates, plans] = await Promise.all([getSummary(u._id), listDates(u._id), listFollowUps(u._id)]);
+  const [{ facts, people }, dates, plans, goals] = await Promise.all([getSummary(u._id), listDates(u._id), listFollowUps(u._id), collection<{ user_id: string; title: string; perWeek: number; days: string[] }>("goals").find({ user_id: u._id }).toArray()]);
   const call = u.name && vocative(u.name, u.gender);
   const planned = (kind: "plan" | "topic") => plans.filter((f) => f.kind === kind).map((f) => ({ tytul: f.title, data: f.date }));
   const data: Record<string, unknown> = {
@@ -150,6 +150,7 @@ export async function appData(u: User, today: string, zone?: string): Promise<st
     notatki: facts.map((f) => ({ kategoria: CATEGORIES[f.category], etykieta: f.label, wartosc: f.value })),
     wazne_daty: dates.map((d) => ({ co: dateTitle(d), najblizej: nextDate(d, today), ...(d.year && { rok: d.year }) })),
     zaplanowane: planned("plan"), do_powrotu: planned("topic"),
+    ...(goals.length && { cele: goals.map((g) => ({ cel: g.title, ile_dni_w_tygodniu: g.perWeek, udane_dni_w_ostatnich_7: g.days.filter((d) => d > addDays(today, -7)).length })) }),
     osoby: people.map((p) => ({
       imie: p.name, relacja: p.relation, opis: p.summary, informacje: Object.fromEntries(p.facts.map((f) => [f.label, f.value])),
     })),

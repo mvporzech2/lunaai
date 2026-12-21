@@ -27,7 +27,7 @@ type LogDoc = Owned & DayLog;
 let client: MongoClient | undefined, database: Db;
 /** Kolekcja dla modułów poza tym plikiem. Nowa kolekcja z danymi osoby musi trafić też na listę OWNED. */
 export const collection = <T extends Document>(name: string) => database.collection<T>(name);
-export const OWNED = ["conversations", "messages", "usage", "people", "facts", "periods", "day_logs", "moods", "dates", "follow_ups", "weeks", "push", "passkeys"];
+export const OWNED = ["conversations", "messages", "usage", "people", "facts", "periods", "day_logs", "moods", "dates", "follow_ups", "weeks", "push", "passkeys", "goals", "photos", "courses", "course_log", "learn_progress", "learn_stats"];
 let users: Collection<User>, sessions: Collection<SessionDoc>, conversations: Collection<ConversationDoc>, messages: Collection<MessageDoc>,
   usage: Collection<UsageDoc>, people: Collection<PersonDoc>, facts: Collection<FactDoc>, periods: Collection<PeriodDoc>, logs: Collection<LogDoc>;
 
@@ -55,6 +55,9 @@ export async function connect(uri: string, name = process.env.MONGODB_DB || "lun
     db.collection("follow_ups").createIndex({ user_id: 1, key: 1 }, { unique: true }),
     db.collection("weeks").createIndex({ user_id: 1, week: 1 }, { unique: true }),
     db.collection("push").createIndex({ user_id: 1 }), db.collection("passkeys").createIndex({ user_id: 1 }),
+    db.collection("goals").createIndex({ user_id: 1 }), db.collection("learn_stats").createIndex({ user_id: 1 }),
+    // Zdjęcia, kursy i ich postępy MongoDB kasuje sama po terminie.
+    ...["photos", "courses", "course_log", "learn_progress"].flatMap((name) => [db.collection(name).createIndex({ user_id: 1 }), db.collection(name).createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 })]),
   ]);
 }
 export const close = async () => { await client?.close(); };
@@ -118,7 +121,7 @@ export const adminSetAge = async (email: string, age: number) =>
   (await users.updateMany({ email }, { $set: { age, age_set_at: new Date(), teen_flag: false } })).matchedCount;
 // Jedna odpowiedź naraz na osobę. Blokada jest w bazie, więc działa też między instancjami serwera,
 // a termin ważności zwalnia ją, gdyby instancja padła w trakcie. Musi być dłuższy niż maxDuration w vercel.json.
-const LOCK_MS = 200_000;
+const LOCK_MS = 320_000;
 export async function lockChat(uid: string, waitMs: number): Promise<string | null> {
   const id = newId(), deadline = Date.now() + waitMs;
   for (;;) {
@@ -158,6 +161,7 @@ export async function createConversation(uid: string, title: string) {
 }
 export async function deleteConversation(uid: string, id: string) {
   await messages.deleteMany({ conversation_id: id, user_id: uid });
+  await database.collection("photos").deleteMany({ conversation_id: id, user_id: uid });
   await conversations.deleteOne({ _id: id, user_id: uid });
 }
 /** Bez limitu zwraca całą rozmowę, z limitem tylko jej koniec. */
@@ -176,10 +180,10 @@ export async function dropMessage(id: string, conv: string) {
   if (!(await messages.findOne({ conversation_id: conv }))) await conversations.deleteOne({ _id: conv });
 }
 /** Zlicza wiadomość; zwraca false po przekroczeniu dobowego limitu. */
-export async function countMessage(uid: string, limit: number): Promise<boolean> {
+export async function countMessage(uid: string, limit: number, owner = uid): Promise<boolean> {
   const day = new Date().toISOString().slice(0, 10);
   const row = await usage.findOneAndUpdate({ _id: `${uid}:${day}` },
-    { $inc: { count: 1 }, $setOnInsert: { user_id: uid, expires_at: new Date(Date.now() + 2 * 86_400_000) } }, { upsert: true, returnDocument: "after" });
+    { $inc: { count: 1 }, $setOnInsert: { user_id: owner, expires_at: new Date(Date.now() + 2 * 86_400_000) } }, { upsert: true, returnDocument: "after" });
   return row!.count <= limit;
 }
 

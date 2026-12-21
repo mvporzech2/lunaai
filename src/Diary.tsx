@@ -6,6 +6,7 @@ import { addDays, analyze, calendarDays, diffDays, type Period } from "../shared
 import { FACTORS, MOODS, moodAverage, moodEffects, type Mood, type Week, type Weekly } from "../shared/life.ts";
 import { api, message, today as localToday } from "./api.ts";
 import { Face, MoodPicker } from "./Mood.tsx";
+import { BackToMore } from "./More.tsx";
 import { Orb, Page, useToast } from "./ui.tsx";
 
 const fmt = (d: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("pl", { ...o, timeZone: "UTC" }).format(new Date(d));
@@ -27,6 +28,7 @@ export function DiaryPage({ me, version, onMood }: { me: Me; version: number; on
   const saved = (all: Mood[]) => { setMoods(all); onMood(all.find((m) => m.date === today) ?? null); };
   return (
     <Page className="diary">
+      <BackToMore />
       <h1>Dziennik</h1>
       <div className="diary-grid">
         <div className="diary-col">

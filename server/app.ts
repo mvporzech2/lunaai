@@ -14,6 +14,8 @@ import { safeZone } from "./zegar.ts";
 import { lockRoutes, pinResetRoutes } from "./lock.ts";
 import { cronRoute, pushRoutes } from "./push.ts";
 import { makeWeek, MIN_MESSAGES } from "./weekly.ts";
+import { exportLearn, learnRoutes, learnTick } from "./learn.ts";
+import { checkPhoto, dropPhoto, extraRoutes, listGoals, PHOTO, photoUrls, savePhoto } from "./extras.ts";
 
 const LIMIT = Number(process.env.DAILY_MESSAGE_LIMIT || 200);
 const MIN_AGE = 13;
@@ -35,9 +37,11 @@ app.use((req, res, next) => {
 const api = express.Router();
 app.use("/api", (_req, res, next) => { res.set("Cache-Control", "no-store"); next(); }, api);
 api.use("/health/import", express.json({ limit: "4mb" }));
+api.use("/chat", express.json({ limit: "400kb" }));
 api.use(express.json({ limit: "64kb" }));
 authRoutes(api);
 cronRoute(api);
+learnTick(api);
 pinResetRoutes(api);
 api.use(requireUser);
 lockRoutes(api);
@@ -99,9 +103,9 @@ api.patch("/look", async (req, res) => {
 });
 api.get("/export", async (req, res) => {
   const id = req.user._id;
-  const [informacje, okresy, dziennik, conversations, nastroj, wazneDaty, plany, tygodnie] = await Promise.all([db.getSummary(id), db.listPeriods(id), db.listLogs(id), db.listConversations(id), life.listMoods(id), life.listDates(id), life.listFollowUps(id), life.listWeeks(id)]);
+  const [informacje, okresy, dziennik, conversations, nastroj, wazneDaty, plany, tygodnie, cele, nauka] = await Promise.all([db.getSummary(id), db.listPeriods(id), db.listLogs(id), db.listConversations(id), life.listMoods(id), life.listDates(id), life.listFollowUps(id), life.listWeeks(id), listGoals(id), exportLearn(id)]);
   const rozmowy = await Promise.all(conversations.map(async (c) => ({ ...c, wiadomosci: await db.listMessages(id, c.id) })));
-  res.attachment("luna-moje-dane.json").json({ profil: db.toMe(req.user), informacje, wazneDaty, plany, nastroj, tygodnie, okresy, dziennik, rozmowy });
+  res.attachment("luna-moje-dane.json").json({ profil: db.toMe(req.user), informacje, wazneDaty, plany, nastroj, tygodnie, cele, nauka, okresy, dziennik, rozmowy });
 });
 
 // ---------- dzień, nastrój, daty, tydzień ----------
@@ -157,6 +161,8 @@ api.post("/weekly", async (req, res) => {
   res.json(await weekly(req));
 });
 pushRoutes(api);
+learnRoutes(api, localToday);
+extraRoutes(api, localToday, LIMIT);
 
 // ---------- rozmowy ----------
 api.get("/conversations", async (req, res) => { res.json(await db.listConversations(req.user._id)); });
@@ -167,13 +173,14 @@ api.get("/conversations/:id", async (req, res) => {
 });
 api.delete("/conversations/:id", async (req, res) => { await db.deleteConversation(req.user._id, req.params.id); res.json({ ok: true }); });
 
-const ChatBody = z.object({ conversationId: z.string().max(40).nullable(), text: z.string().trim().min(1, "Napisz coś.").max(8000, "Wiadomość jest za długa.") });
+const ChatBody = z.object({ conversationId: z.string().max(40).nullable(), text: z.string().trim().min(1, "Napisz coś.").max(8000, "Wiadomość jest za długa."), photo: z.string().max(350_000).regex(PHOTO, "Tego zdjęcia nie da się wysłać.").optional() });
+const PHOTO_LIMIT = 20;
 const active = new Map<string, AbortController>();
 api.post("/chat", async (req, res) => {
   const body = ChatBody.safeParse(req.body);
   if (!body.success) return bad(res, firstIssue(body.error));
   const { user } = req;
-  const { text, conversationId } = body.data;
+  const { text, conversationId, photo } = body.data;
   if (conversationId != null && !await db.ownsConversation(user._id, conversationId)) return bad(res, "Nie ma takiej rozmowy.", 404);
   // Krótko czekamy: po kliknięciu „Zatrzymaj” poprzednia odpowiedź może się jeszcze domykać.
   const lock = await db.lockChat(user._id, 6000);
@@ -182,29 +189,45 @@ api.post("/chat", async (req, res) => {
   const abort = new AbortController();
   active.set(user._id, abort);
   res.on("close", () => abort.abort());
-  let conv = "", messageId = "";
+  let conv = "", messageId = "", photoId = "", hint = "", crisis = false;
   const release = async () => { active.delete(user._id); await db.unlockChat(user._id, lock).catch(console.error); };
   try {
     if (!await db.countMessage(user._id, LIMIT)) { await release(); return bad(res, "To już limit wiadomości na dziś. Wróć jutro!", 429); }
+    if (photo) {
+      if (!await db.countMessage(`${user._id}:foto`, PHOTO_LIMIT, user._id)) { await release(); return bad(res, "To już limit zdjęć na dziś. Napisz mi o tym słowami.", 429); }
+      const verdict = await checkPhoto(photo);
+      if (verdict === "sexual" || verdict === "violence") {
+        await release();
+        return bad(res, verdict === "sexual" ? "Tego zdjęcia nie mogę obejrzeć. Nie zostało zapisane. Jeśli ktoś naciska na takie zdjęcia albo nimi grozi, napisz mi o tym." : "To zdjęcie jest zbyt drastyczne, więc go nie obejrzę. Nie zostało zapisane. Możesz mi o tym opowiedzieć.", 422);
+      }
+      if (verdict === "selfharm") { crisis = true; hint = "\n\nUżytkownik dołączył zdjęcie, którego nie widzisz, bo może pokazywać samookaleczenie albo list pożegnalny. Zareaguj spokojnie i ciepło, zapytaj wprost, czy jest teraz bezpiecznie, i zachęć do kontaktu z człowiekiem pod numerem z zasad."; }
+    }
     conv = conversationId ?? await db.createConversation(user._id, text.length > 42 ? `${text.slice(0, 40).trimEnd()}…` : text);
-    messageId = await db.addMessage(user._id, conv, "user", text);
-  } catch (e) { await release(); throw e; }
+    if (photo && !crisis) photoId = await savePhoto(user._id, conv, photo);
+    messageId = await db.addMessage(user._id, conv, "user", text, photoId ? { photo: photoId } : {});
+  } catch (e) { await release(); if (e instanceof ChatFailure) return bad(res, e.message, 502); throw e; }
   res.writeHead(200, { "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
   const send = (type: string, data: unknown) => { if (!abort.signal.aborted) res.write(`data: ${JSON.stringify({ type, data })}\n\n`); };
-  send("start", { conversationId: conv });
+  send("start", { conversationId: conv, photo: photoId || undefined });
+  if (crisis) send("support", "crisis");
+  const undo = async () => { await db.dropMessage(messageId, conv); if (photoId) await dropPhoto(user._id, photoId); };
   // Rozmowa mogła zostać usunięta w trakcie odpowiedzi.
   const alive = () => db.ownsConversation(user._id, conv);
   try {
-    const { text: answer, meta } = await chat(user, await db.listMessages(user._id, conv, HISTORY), localToday(req), {
+    const history = await db.listMessages(user._id, conv, HISTORY);
+    // Model widzi dwa ostatnie zdjęcia z niedawnych wiadomości.
+    const photos = await photoUrls(user._id, history.slice(-7).flatMap((m) => m.meta.photo ?? []).slice(-2));
+    const { text: answer, meta } = await chat(user, history, localToday(req), {
       text: (d) => send("text", d), fix: (t) => send("fix", t), action: (a) => send("action", a), support: (k) => send("support", k),
-    }, abort.signal, zoneOf(req));
+    }, abort.signal, zoneOf(req), { photos, hint });
+    if (crisis) meta.support ??= "crisis";
     if (!await alive()) return;
     if (answer || meta.actions?.length || meta.support) await db.addMessage(user._id, conv, "assistant", answer || "Gotowe.", meta);
-    else await db.dropMessage(messageId, conv);
+    else await undo();
     send("done", null);
   } catch (e) {
     if (!(e instanceof ChatFailure)) console.error(e);
-    await db.dropMessage(messageId, conv).catch(console.error);
+    await undo().catch(console.error);
     send("error", e instanceof ChatFailure ? e.message : "Coś poszło nie tak. Spróbuj ponownie.");
   } finally {
     await release();

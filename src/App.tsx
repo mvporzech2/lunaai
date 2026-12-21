@@ -13,16 +13,20 @@ import { pushOff } from "./push.ts";
 import { InfoPage } from "./Info.tsx";
 import { HealthPage } from "./Health.tsx";
 import { ProfilePage } from "./Profile.tsx";
-import { DiaryIcon, HealthIcon, NotesIcon, PersonIcon, TalkIcon } from "./NavIcons.tsx";
+import { MoreIcon, PersonIcon, TalkIcon } from "./NavIcons.tsx";
+import { LearnPage } from "./Learn.tsx";
+import { GoalsPage } from "./Goals.tsx";
+import { CalmPage } from "./Calm.tsx";
+import { MemoriesPage, MorePage, WritePage } from "./More.tsx";
 
 const TABS = [
   { id: "rozmowa", label: "Rozmowa", icon: TalkIcon },
-  { id: "dziennik", label: "Dziennik", icon: DiaryIcon },
-  { id: "informacje", label: "Informacje", icon: NotesIcon },
-  { id: "zdrowie", label: "Zdrowie", icon: HealthIcon },
+  { id: "inne", label: "Inne", icon: MoreIcon },
   { id: "profil", label: "Profil", icon: PersonIcon },
 ] as const;
-type Tab = (typeof TABS)[number]["id"];
+/** Miejsca otwierane z kafelków w zakładce „Inne”. */
+const INSIDE = ["nauka", "cele", "spokoj", "dziennik", "informacje", "zdrowie", "pisanie", "wspomnienia"] as const;
+type Tab = (typeof TABS)[number]["id"] | (typeof INSIDE)[number];
 
 /** Link z maila: token zabieramy z adresu od razu, żeby nie został w historii przeglądarki. */
 function takeResetToken() {
@@ -81,8 +85,10 @@ export function App() {
 }
 
 function Shell({ me, setMe, refresh, logOut }: { me: Me; setMe: (m: Me | null) => void; refresh: () => void; logOut: () => Promise<void> }) {
-  const tabs = TABS.filter((t) => t.id !== "zdrowie" || me.hasHealth);
-  const read = useCallback(() => tabs.find((t) => t.id === decodeURIComponent(location.hash.slice(1)))?.id ?? "rozmowa", [me.hasHealth]);
+  const read = useCallback((): Tab => {
+    const id = location.hash.slice(1);
+    return [...TABS.map((t) => t.id), ...INSIDE.filter((t) => t !== "zdrowie" || me.hasHealth)].find((t) => t === id) ?? "rozmowa";
+  }, [me.hasHealth]);
   const [tab, setTab] = useState<Tab>(read);
   useEffect(() => {
     const go = () => setTab(read());
@@ -90,6 +96,7 @@ function Shell({ me, setMe, refresh, logOut }: { me: Me; setMe: (m: Me | null) =
     addEventListener("hashchange", go);
     return () => removeEventListener("hashchange", go);
   }, [read]);
+  const here = (INSIDE as readonly string[]).includes(tab) ? "inne" : tab;
   // Stan rozmowy mieszka tutaj, żeby zmiana zakładki nie przerywała odpowiedzi.
   const chat = useChat(refresh);
   const [day, setDay] = useState<Day>({ mood: null, cards: [] });
@@ -101,15 +108,21 @@ function Shell({ me, setMe, refresh, logOut }: { me: Me; setMe: (m: Me | null) =
     <motion.div className="shell" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
       <nav className="nav" aria-label="Główna nawigacja">
         <div className="brand"><Logo size={34} /><span>luna</span></div>
-        {tabs.map(({ id, label, icon: Icon }) => (
-          <a key={id} href={`#${id}`} aria-current={tab === id ? "page" : undefined}>
-            {tab === id && <motion.span layoutId="nav-pill" className="nav-pill" />}
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <a key={id} href={`#${id}`} aria-current={here === id ? "page" : undefined}>
+            {here === id && <motion.span layoutId="nav-pill" className="nav-pill" />}
             <Icon /><span>{label}</span>
           </a>
         ))}
       </nav>
       <AnimatePresence mode="wait">
         {tab === "rozmowa" && <Chat key="chat" me={me} chat={chat} day={day} setDay={setDay} ask={ask} />}
+        {tab === "nauka" && <LearnPage key="learn" me={me} />}
+        {tab === "cele" && <GoalsPage key="goals" />}
+        {tab === "spokoj" && <CalmPage key="calm" me={me} />}
+        {tab === "inne" && <MorePage key="more" me={me} />}
+        {tab === "pisanie" && <WritePage key="write" />}
+        {tab === "wspomnienia" && <MemoriesPage key="memories" open={(id) => { void chat.open(id); location.hash = "rozmowa"; }} />}
         {tab === "dziennik" && <DiaryPage key="diary" me={me} version={chat.version} onMood={onMood} />}
         {tab === "informacje" && <InfoPage key="info" me={me} setMe={setMe} version={chat.version} mood={day.mood?.score ?? null} ask={ask} />}
         {tab === "zdrowie" && me.hasHealth && <HealthPage key="health" me={me} version={chat.version} />}

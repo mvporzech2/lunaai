@@ -100,7 +100,7 @@ function flatten(g: BufferGeometry, from: number, to: number, k: number) {
 }
 
 /** Ubranie: wybrany kawałek ciała wygładzony (znikają mięśnie) i odsunięty od skóry. */
-function shell(src: BufferGeometry, inside: (v: number) => boolean, thick: number, rounds: number, lift = 0, deep?: (v: number) => boolean) {
+function shell(src: BufferGeometry, inside: (v: number) => boolean, thick: number, rounds: number, lift = 0, deep?: (v: number) => boolean, under?: (v: number) => boolean) {
   const index = src.index!.array, keep: number[] = [];
   for (let i = 0; i < index.length; i += 3) if (inside(index[i]) && inside(index[i + 1]) && inside(index[i + 2])) keep.push(index[i], index[i + 1], index[i + 2]);
   if (!keep.length) return null;
@@ -140,6 +140,8 @@ function shell(src: BufferGeometry, inside: (v: number) => boolean, thick: numbe
     const need = deep?.(used[v]) ? MathUtils.lerp(thick, thick * 0.4 - 0.006, MathUtils.smoothstep(ring.get(v) ?? 8, 2, 6)) : thick;
     let d = 0; for (let k = 0; k < 3; k++) d += (p[v * 3 + k] - p0[v * 3 + k]) * n0[v * 3 + k];
     const push = Math.max(0, need - d); for (let k = 0; k < 3; k++) p[v * 3 + k] += n0[v * 3 + k] * push;
+    // Część schowana pod inną warstwą chowa się w głąb, żeby nie przebijała przez materiał nad nią.
+    if (under?.(used[v])) for (let k = 0; k < 3; k++) p[v * 3 + k] = p0[v * 3 + k] - n0[v * 3 + k] * 0.012;
     p[v * 3 + 1] += lift;
   }
   const g = new BufferGeometry(), out = new Float32Array(n * 3), edge = new Float32Array(n);
@@ -163,11 +165,19 @@ function smoothNormals(g: BufferGeometry) {
 }
 
 // ---------- materiały ----------
+/** Na samym konturze normalna wychodzi poza zakres i odblask robi się nieskończony: białe iskry, najbardziej widoczne na ciemnym tle. */
+const NO_SPARKS = `#include <lights_fragment_end>
+  reflectedLight.directSpecular = min( reflectedLight.directSpecular, vec3( 0.35 ) );
+  reflectedLight.indirectSpecular = min( reflectedLight.indirectSpecular, vec3( 0.35 ) );
+  #ifdef USE_SHEEN
+    sheenSpecularDirect = min( sheenSpecularDirect, vec3( 0.18 ) ); sheenSpecularIndirect = min( sheenSpecularIndirect, vec3( 0.18 ) );
+  #endif`;
 /** Skóra przepuszcza trochę światła: krawędź cienia robi się ciepła zamiast szarej. */
 function softLight(m: MeshPhysicalMaterial, wrap = "0.34, 0.15, 0.09") {
   m.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace("#include <lights_physical_pars_fragment>", ShaderChunk.lights_physical_pars_fragment.replace("vec3 irradiance = dotNL * directLight.color;",
-      `vec3 wrap = vec3( ${wrap} ); vec3 irradiance = saturate( ( dot( geometryNormal, directLight.direction ) + wrap ) / ( 1.0 + wrap ) ) * directLight.color;`));
+      `vec3 wrap = vec3( ${wrap} ); vec3 irradiance = saturate( ( dot( geometryNormal, directLight.direction ) + wrap ) / ( 1.0 + wrap ) ) * directLight.color;`))
+      .replace("#include <lights_fragment_end>", NO_SPARKS);
   };
   m.customProgramCacheKey = () => `soft${wrap}`;
   return m;
@@ -190,7 +200,7 @@ function fabric(color: Color, pattern: Pattern, y: { waist: number; chest: numbe
   m.onBeforeCompile = (s: WebGLProgramParametersWithUniforms) => {
     s.uniforms.uY = { value: new Vector4(y.waist, y.chest, y.neck, y.foot) }; s.uniforms.uAccent = { value: accent };
     s.vertexShader = `attribute float edge; varying vec3 vRest; varying float vEdge;\n${s.vertexShader}`.replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = position; vEdge = edge;");
-    s.fragmentShader = `uniform vec4 uY; uniform vec3 uAccent; varying vec3 vRest; varying float vEdge;\n${s.fragmentShader}`.replace("#include <color_fragment>", `#include <color_fragment>
+    s.fragmentShader = `uniform vec4 uY; uniform vec3 uAccent; varying vec3 vRest; varying float vEdge;\n${s.fragmentShader}`.replace("#include <lights_fragment_end>", NO_SPARKS).replace("#include <color_fragment>", `#include <color_fragment>
       vec3 P = vRest; float front = smoothstep( -0.03, 0.0, P.z ); int kind = ${KIND[pattern]};
       if ( kind == 1 || kind == 3 ) {
         float vTop = uY.y - 0.12;
@@ -411,7 +421,7 @@ export class Human {
     const suitDark = outfit === "suit" ? cloth.clone().multiplyScalar(0.85) : null;
     if (!skirt) {
       covered.push(legs);
-      const gl = shell(g, legs, 0.007, 12, 0, hiddenAt);
+      const gl = shell(g, legs, 0.007, 12, 0, hiddenAt, (v) => upper(v, 0.03));
       if (gl) skinned(gl, fabric(suitDark ?? new Color("#46689b"), suitDark ? "plain" : "jeans", ys, undefined, 0.3));
     } else {
       skinned(skirtGeometry(g, A, ys.waist - 0.03, at("calf_l").y + 0.07, body, rig), fabric(cloth.clone().multiplyScalar(0.8), "skirt", ys));
@@ -420,6 +430,17 @@ export class Human {
     if (gt) skinned(gt, fabric(outfit === "suit" ? cloth.clone().multiplyScalar(0.85) : cloth, top.pattern, ys, outfit === "suit" ? new Color("#9b2f3a") : undefined), 1);
     const gs = shell(g, feet, 0.008, 5);
     if (gs) skinned(gs, fabric(new Color(outfit === "suit" ? "#3b2c26" : "#f3f3f5"), "shoes", ys, new Color(outfit === "suit" ? "#1d1714" : "#c9ccd4"), 0.2));
+
+    if (look.hairStyle === "headscarf") {
+      const wrap = (i: number, m = 0) => {
+        const n = A.name(i), x = pos.getX(i), y = pos.getY(i), faceHole = pos.getZ(i) > ownBox.c.z + 0.035 - m && (x / (0.06 + m)) ** 2 + ((y - eyeL.y + 0.03) / (0.075 + m)) ** 2 < 1;
+        return !faceHole && (n === "Head" || n === "neck_01" || (n === "spine_03" && y > neck.y - 0.05 + m && Math.abs(x) < 0.12 - m));
+      };
+      const scarf = shell(g, wrap, 0.018, 90);
+      if (scarf) skinned(scarf, fabric(new Color("#c08aa0"), "plain", ys, undefined, 0.6), 2);
+      // Uszy i skóra głowy zostają pod chustą.
+      covered.push((i, m) => wrap(i, m * 0.6));
+    }
 
     // Skóra pod ubraniem znika, żeby nigdzie nie przebijała.
     const index = g.index!.array, visible: number[] = [], hidden = hiddenAt;
@@ -478,10 +499,6 @@ export class Human {
       }
     }
     if (look.hairStyle === "afro") solid(afro(ownBox, eyeL.y), hairMaterial(new MeshStandardMaterial({ map: (browsSrc.material as MeshStandardMaterial).map }), hairTone.clone().multiplyScalar(0.9), "curly", [6, 6]));
-    if (look.hairStyle === "headscarf") {
-      const scarf = shell(g, (i) => { const n = A.name(i), x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), faceHole = z > ownBox.c.z && (x / 0.06) ** 2 + ((y - eyeL.y + 0.03) / 0.075) ** 2 < 1; return !faceHole && (n === "Head" || n === "neck_01" || (n === "spine_03" && y > neck.y - 0.05 && Math.abs(x) < 0.12)); }, 0.02, 16);
-      if (scarf) skinned(scarf, fabric(new Color("#c08aa0"), "plain", ys, undefined, 1), 2);
-    }
     if (beardSrc) {
       const bm = firstMesh(beardSrc), geo = fit(bm.geometry.clone(), beardBox);
       geo.deleteAttribute("skinIndex"); geo.deleteAttribute("skinWeight");

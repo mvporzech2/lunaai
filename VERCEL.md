@@ -1,6 +1,6 @@
 # Luna na Vercel
 
-Projekt jest gotowy do wdrożenia. Ustawienia są w `vercel.json`: serwer we Frankfurcie, do 180 sekund na odpowiedź.
+Projekt jest gotowy do wdrożenia. Ustawienia są w `vercel.json`: serwer we Frankfurcie, do 300 sekund na odpowiedź.
 
 ## Zanim zaczniesz
 - **AI:** próbne API NVIDIA (`integrate.api.nvidia.com`) nie może działać w aplikacji dla ludzi ani dostawać danych osobowych i zdrowotnych ([regulamin](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf), punkty 1.2, 1.4, 2.6, 4.3). Przed wpuszczeniem użytkowników ustaw `NVIDIA_BASE_URL` i klucz płatnego dostawcy tego modelu.
@@ -30,6 +30,7 @@ Na vercel.com otwórz projekt, potem **Settings → Environment Variables**. Dod
 | `MONGODB_DB` | `luna` |
 | `NVIDIA_API_KEY` | klucz do modelu |
 | `NVIDIA_BASE_URL` | adres dostawcy modelu |
+| `GROQ_API_KEY` | klucz z [console.groq.com](https://console.groq.com/keys) do kursów w Nauce. Bez niego działają tylko języki. Limit żądań i tokenów jest wspólny dla całej aplikacji, sprawdź go na swoim koncie Groq. |
 | `GOOGLE_CLIENT_ID` | ten sam co w `.env` |
 | `GOOGLE_CLIENT_SECRET` | ten sam co w `.env` |
 | `APP_URL` | `https://www.lunaapp.pl` |

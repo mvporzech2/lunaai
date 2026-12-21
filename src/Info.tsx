@@ -8,6 +8,7 @@ import { forgetFaces, loadFace, type FaceModel } from "./faceStore.ts";
 import { PhotoModel } from "./PhotoModel.tsx";
 import { ImportantDates } from "./Dates.tsx";
 import { Page, useToast } from "./ui.tsx";
+import { BackToMore } from "./More.tsx";
 import type { Look } from "../shared/look.ts";
 
 export function InfoPage({ me, setMe, version, mood, ask }: { me: Me; setMe: (m: Me) => void; version: number; mood: number | null; ask: (t: string) => void }) {
@@ -31,6 +32,7 @@ export function InfoPage({ me, setMe, version, mood, ask }: { me: Me; setMe: (m:
   const unit = years === 1 ? "rok" : years % 10 >= 2 && years % 10 <= 4 && (years % 100 < 12 || years % 100 > 14) ? "lata" : "lat";
   return (
     <Page className="info">
+      <BackToMore />
       <aside className="look">
         <Avatar look={me.look} gender={me.gender} height={me.height ?? 168} age={me.age ?? 25} mood={mood} model={face} />
         <AnimatePresence initial={false}>

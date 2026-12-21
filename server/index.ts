@@ -6,6 +6,7 @@ import { AI_TRIAL, APP_URL, PROD } from "./config.ts";
 import { openDatabase } from "./mongo.ts";
 
 import { sendReminders } from "./push.ts";
+import { resume } from "./learn.ts";
 
 const PORT = Number(process.env.PORT || 3000);
 await openDatabase();
@@ -22,5 +23,7 @@ if (PROD) {
 }
 // Na zwykłym serwerze sami pilnujemy pory powiadomień; na Vercel robi to cron z vercel.json.
 setInterval(() => { sendReminders().catch((e) => console.error("Powiadomienia:", e instanceof Error ? e.name : "błąd")); }, 10 * 60_000).unref();
+// Kursy przerwane przez restart serwera wracają same.
+setInterval(() => { resume().catch((e) => console.error("Nauka:", e instanceof Error ? e.name : "błąd")); }, 60_000).unref();
 // Lokalnie nasłuchujemy tylko na tym komputerze, bo działa konto testowe.
 server.listen(PORT, PROD ? process.env.HOST || "0.0.0.0" : "127.0.0.1", () => console.log(`Luna działa: ${APP_URL}`));
