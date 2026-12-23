@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Check, Star, X } from "lucide-react";
+import { Check, Flame, Star, X } from "lucide-react";
 import { plain, shuffle, starsFor, type Exercise } from "../shared/learn.ts";
 import { Pluska } from "./Pluska.tsx";
+import { Bubbles } from "./Scene.tsx";
 import { soundRight, soundWrong } from "./sound.ts";
 
 const PRAISE = ["Brawo!", "Dokładnie tak!", "Pięknie!", "Tak jest!", "Świetnie!"], COMFORT = ["Prawie!", "Nic się nie stało.", "To podchwytliwe.", "Zaraz to powtórzymy."];
@@ -63,6 +64,7 @@ export function LessonPlayer({ title, items, onClose, onDone }: { title: string;
   const still = useReducedMotion();
   const [queue, setQueue] = useState(() => items.map((e, i) => ({ e, first: true, key: i }))), [at, setAt] = useState(0), [right, setRight] = useState(0);
   const [answer, setAnswer] = useState<Answer>({ ready: false, right: false }), [shown, setShown] = useState(false), [end, setEnd] = useState<{ xp: number | null } | null>(null);
+  const [row, setRow] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const now = queue[at], e = now?.e;
   const line = useMemo(() => { const l = answer.right ? PRAISE : COMFORT; return l[Math.floor(Math.random() * l.length)]; }, [shown, at]);
@@ -70,6 +72,7 @@ export function LessonPlayer({ title, items, onClose, onDone }: { title: string;
   const check = () => {
     setShown(true);
     if (answer.right) soundRight(); else soundWrong();
+    setRow(answer.right ? row + 1 : 0);
     if (answer.right) { if (now.first) setRight((r) => r + 1); } else setQueue((q) => [...q, { e, first: false, key: q.length }]);
   };
   const next = () => {
@@ -107,15 +110,17 @@ export function LessonPlayer({ title, items, onClose, onDone }: { title: string;
         </div>
       ) : (
         <>
+          <Bubbles count={8} />
           <header className="lesson-top"><button className="icon" aria-label="Przerwij lekcję" onClick={leave}><X size={22} /></button><div className="lesson-bar" role="progressbar" aria-label="Postęp lekcji" aria-valuenow={at} aria-valuemin={0} aria-valuemax={queue.length}><motion.div initial={false} animate={{ width: `${((at + (shown && answer.right ? 1 : 0)) / queue.length) * 100}%` }} transition={{ type: "spring", stiffness: 120, damping: 20 }} /></div></header>
           <AnimatePresence mode="wait">
             <motion.section key={now.key} className="lesson-body" initial={{ opacity: 0, x: 50 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -50, transition: { duration: 0.15 } }}>
-              {!now.first && <p className="again">Jeszcze raz</p>}
+              {!now.first ? <p className="again">Jeszcze raz</p> : row > 2 && <motion.p className="combo" initial={{ scale: 0.5, rotate: -6 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 260, damping: 11 }}><Flame size={16} /> {row} dobrze z rzędu</motion.p>}
               <h2>{e.q}</h2>
               {e.type === "choice" ? <Choice e={e} done={shown} onAnswer={setAnswer} /> : e.type === "order" ? <Order e={e} done={shown} onAnswer={setAnswer} /> : e.type === "match" ? <Match e={e} done={shown} onAnswer={setAnswer} /> : <Write e={e} done={shown} onAnswer={setAnswer} />}
             </motion.section>
           </AnimatePresence>
           <footer className="lesson-foot" data-state={shown ? (answer.right ? "good" : "bad") : undefined}>
+            {shown && answer.right && !still && <div className="splash" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => { const a = Math.PI * (1 + (i + 0.5) / 16), far = 90 + (i % 4) * 45, size = 9 + (i % 4) * 5; return <motion.i key={i} style={{ width: size, height: size, background: ["#ffc65c", "#52bcc0", "#ff8a78", "#bba2f2"][i % 4] }} initial={{ x: 0, y: 0, scale: 0 }} animate={{ x: Math.cos(a) * far * 1.5, y: [0, Math.sin(a) * far, Math.sin(a) * far + 60], scale: [0, 1, 0] }} transition={{ duration: 1.1, ease: "easeOut" }} />; })}</div>}
             <div role="status">
               {shown && <motion.div className="verdict" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
                 <Pluska size={74} mood={answer.right ? "proud" : "sad"} />

@@ -3,6 +3,7 @@ import OpenAI from "openai";
 import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/resources/chat/completions";
 import { z } from "zod";
 import * as db from "./db.ts";
+import { asksWho, guard, ownWords } from "./tozsamosc.ts";
 import * as life from "./life.ts";
 import { appData, notesPrompt, PROOF, systemPrompt, withoutClock } from "./prompts.ts";
 import { PROOF_EXAMPLES, tidy } from "./slownik.ts";
@@ -249,16 +250,22 @@ const NOT_USER = "Pominięto: to dotyczy innej osoby. Nic więcej nie rób.";
 export class ChatFailure extends Error {}
 
 function explain(e: unknown): ChatFailure {
-  if (e instanceof OpenAI.AuthenticationError || e instanceof OpenAI.PermissionDeniedError) return new ChatFailure("Luna nie jest połączona. Sprawdź klucz NVIDIA_API_KEY w pliku .env.");
+  if (e instanceof OpenAI.AuthenticationError || e instanceof OpenAI.PermissionDeniedError) {
+    console.error("Klucz NVIDIA_API_KEY został odrzucony. Sprawdź go w pliku .env albo na Vercel.");
+    return new ChatFailure("Luna nie jest teraz połączona. Spróbuj ponownie później.");
+  }
   if (e instanceof OpenAI.RateLimitError) return new ChatFailure("Za dużo wiadomości naraz. Odczekaj chwilę i spróbuj ponownie.");
   if (e instanceof OpenAI.APIConnectionError) return new ChatFailure("Nie udało się połączyć z Luną. Sprawdź internet i spróbuj ponownie.");
-  if (e instanceof OpenAI.APIError) return new ChatFailure("Serwery NVIDIA mają teraz awarię, więc Luna nie może odpowiedzieć. Twoja wiadomość czeka w polu, spróbuj ponownie za chwilę.");
+  if (e instanceof OpenAI.APIError) return new ChatFailure("Serwery Luny mają teraz awarię, więc Luna nie może odpowiedzieć. Twoja wiadomość czeka w polu, spróbuj ponownie za chwilę.");
   return new ChatFailure("Coś poszło nie tak. Spróbuj ponownie.");
 }
 
 function connection(): OpenAI {
   const { NVIDIA_API_KEY } = process.env;
-  if (!NVIDIA_API_KEY) throw new ChatFailure("Luna nie jest połączona. Uzupełnij NVIDIA_API_KEY w pliku .env i uruchom aplikację ponownie.");
+  if (!NVIDIA_API_KEY) {
+    console.error("Brakuje NVIDIA_API_KEY w pliku .env albo na Vercel.");
+    throw new ChatFailure("Luna nie jest teraz połączona. Spróbuj ponownie później.");
+  }
   return (client ??= new OpenAI({ apiKey: NVIDIA_API_KEY, baseURL: AI_URL, timeout: 60_000, maxRetries: 0 }));
 }
 
@@ -435,19 +442,21 @@ export async function chat(user: db.User, history: Message[], today: string, eve
       model: AI_MODEL, messages: [{ role: "system", content: systemPrompt(user) + focus + fresh + quiet + ask + seen + (extra.hint ?? "") }, ...withPhotos(withData(recent, timely ? data : withoutClock(data)))], stream: true,
       max_tokens: 4096, reasoning_effort: "none", temperature: 0.4,
     }, { signal }));
-    let finish = "";
+    let finish = "", started = false;
+    const who = asksWho(said.at(-1) ?? ""), safe = guard(push, who);
     for await (const chunk of stream) {
       const choice = chunk.choices[0];
       if (!choice) continue;
       let part = choice.delta?.content ?? "";
-      if (!text) part = part.trimStart();
-      if (part) push(part);
+      if (!started) part = part.trimStart();
+      if (part) { started = true; safe.push(part); }
       if (choice.finish_reason) finish = choice.finish_reason;
     }
+    safe.end();
     if (!finish) throw new ChatFailure("Połączenie z Luną zostało przerwane. Spróbuj ponownie.");
     if (finish === "content_filter") push(`${text ? "\n\n" : ""}W tym nie mogę pomóc, ale chętnie porozmawiam o czymś innym.`);
     if (!text) throw new ChatFailure("Luna nie odpowiedziała. Spróbuj ponownie.");
-    const fixed = await proofread(ai, text, user, signal);
+    const fixed = ownWords(await proofread(ai, text, user, signal), who);
     if (fixed !== text && !signal.aborted) { text = fixed; events.fix?.(fixed); }
     await notes;
   } catch (e) {

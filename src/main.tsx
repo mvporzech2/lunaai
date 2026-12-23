@@ -4,6 +4,7 @@ import "@fontsource-variable/onest";
 import "@fontsource-variable/unbounded";
 import "./styles.css";
 import "./more.css";
+import "./soft.css";
 import "./theme.ts";
 import { App } from "./App.tsx";
 

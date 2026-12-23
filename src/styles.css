@@ -225,22 +225,6 @@ dd { font-weight: 650; }
 /* Zdrowie */
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.2rem; }
 .health-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 1rem; align-items: start; }
-.cycle { display: grid; justify-items: center; align-content: center; gap: .9rem; text-align: center; background: linear-gradient(180deg, var(--card), var(--blush)); height: 100%; }
-.cycle p { max-width: 34ch; }
-.ring { position: relative; width: min(300px, 100%); aspect-ratio: 1; }
-.ring svg { width: 100%; height: 100%; overflow: visible; }
-.ring g { cursor: pointer; }
-.bead { fill: #dfe7f2; transition: fill .6s; }
-.bead[data-past=true] { fill: #a9bad3; }
-.bead[data-kind=period] { fill: var(--coral); }
-.bead[data-kind=estimated], .bead[data-kind=predicted] { fill: #ffb3a6; }
-.bead[data-kind=fertile] { fill: #9adcda; }
-.bead[data-kind=ovulation] { fill: var(--lagoon); }
-.bead[data-selected=true] { stroke: var(--ink); stroke-width: 2.5; }
-.halo { fill: var(--sun); opacity: .45; animation: breathe 3s ease-in-out infinite; }
-.ring-text { position: absolute; inset: 22%; display: grid; place-content: center; pointer-events: none; }
-.ring-text b { display: block; font: 600 1.55rem/1.15 var(--display); letter-spacing: -.03em; }
-.ring-text small { color: var(--muted); margin-top: .35rem; }
 .calendar header, .day header { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: .7rem; }
 .week, .month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .week { color: var(--muted); font-size: .8rem; text-align: center; margin-bottom: .3rem; }
@@ -278,12 +262,6 @@ legend { font-weight: 650; font-size: .93rem; margin-bottom: .45rem; padding: 0;
 .day-note textarea { resize: vertical; }
 .insights { display: grid; gap: 1rem; }
 .insights dl { display: flex; flex-wrap: wrap; gap: .6rem 1.6rem; }
-.bars { display: grid; gap: .5rem; }
-.bars li { display: grid; grid-template-columns: 62px 1fr 28px; align-items: center; gap: .6rem; font-size: .88rem; }
-.bars span { color: var(--muted); }
-.bars div { height: 14px; border-radius: 9px; background: var(--mist); overflow: hidden; }
-.bars i { display: block; height: 100%; border-radius: 9px; background: linear-gradient(90deg, var(--coral-mid), var(--sun)); }
-.bars b { text-align: right; font-variant-numeric: tabular-nums; }
 .common { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: -.5rem; }
 .common li { padding: .35rem .85rem; border-radius: 99px; background: var(--mist); font-size: .9rem; }
 .hint { background: var(--sun-soft); padding: .9rem 1.1rem; border-radius: 16px; font-size: .93rem; }
@@ -470,7 +448,6 @@ select { font: inherit; width: 100%; border: 1.5px solid var(--line); border-rad
 :root[data-theme=dark] .chip:hover { background: #26355a; }
 :root[data-theme=dark] .file:hover { background: #5a2a24; }
 :root[data-theme=dark] .month [data-kind=predicted], :root[data-theme=dark] .legend [data-kind=predicted]::before { background: #3a2224; }
-:root[data-theme=dark] .bead { fill: #2c3a5c; } :root[data-theme=dark] .bead[data-past=true] { fill: #55658e; }
 :root[data-theme=dark] .plot .cross { stroke: #55658e; }
 :root[data-theme=dark] .pin-dots i { background: #3a4a70; }
 :root[data-theme=dark] .week-card { background: linear-gradient(160deg, #3a3020, #3b2426 55%, #163a3e); }
