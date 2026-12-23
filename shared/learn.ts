@@ -12,7 +12,7 @@ export type Card = { front: string; back: string };
 /** day: dzień, na który przypada dział, gdy kurs przygotowuje do sprawdzianu. */
 export type Unit = { title: string; explain: string; cards: Card[]; lessons: Lesson[]; day?: string };
 export type CourseInfo = {
-  id: string; title: string; topic: string; status: "building" | "ready" | "failed"; stage: string; progress: number; error?: string;
+  id: string; title: string; topic: string; status: "building" | "ready" | "failed"; stage: string; progress: number; error?: string; /** Nieudany kurs można dokończyć. */ retry?: boolean;
   exam: string | null; expires: string; done: number; total: number;
 };
 export type Course = CourseInfo & { units: Unit[]; stars: Record<string, number> };

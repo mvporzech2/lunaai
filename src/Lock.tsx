@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { Delete, Fingerprint, MailCheck } from "lucide-react";
+import { Delete, Fingerprint, LockOpen, MailCheck } from "lucide-react";
 import { browserSupportsWebAuthn, platformAuthenticatorIsAvailable, startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import type { Me } from "../shared/types.ts";
 import { api, message } from "./api.ts";
 import { Logo, Modal, useToast, Waves } from "./ui.tsx";
+import { sure } from "./Ask.tsx";
 
 const AWAY_MS = 60_000;
 export const markOpen = () => sessionStorage.setItem("luna-otwarta", "1");
@@ -107,7 +108,7 @@ export function LockSettings({ me, setMe }: { me: Me; setMe: (m: Me) => void }) 
     try { await api("PUT", "/lock/pin", { pin }); markOpen(); setMe({ ...me, pin: true }); setEditing(false); toast("PIN ustawiony. Luna zablokuje się po minucie poza aplikacją."); } catch (e) { setError(message(e)); }
   };
   const off = async () => {
-    if (!confirm("Wyłączyć blokadę? Każdy, kto weźmie to urządzenie, zobaczy Twoje rozmowy.")) return;
+    if (!(await sure({ title: "Wyłączyć blokadę?", text: "Każdy, kto weźmie to urządzenie, zobaczy Twoje rozmowy.", yes: "Wyłącz", no: "Zostaw włączoną", icon: <LockOpen size={46} /> }))) return;
     try { await api("DELETE", "/lock/pin"); setMe({ ...me, pin: false }); } catch (e) { toast(message(e)); }
   };
   const addPasskey = async () => {

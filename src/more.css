@@ -158,25 +158,6 @@ textarea { resize: vertical; }
 .goal-ideas svg { flex: none; } .goal-ideas small { display: block; font-weight: 500; }
 input[type=range] { padding: 0 !important; border: 0 !important; background: none !important; accent-color: var(--lagoon); min-height: 44px; }
 
-/* Spokój */
-.page.calm > * { max-width: 760px; }
-.sea { position: relative; height: clamp(360px, 56dvh, 520px); border-radius: 32px; overflow: hidden; background: linear-gradient(#253a6e, #6d6aa5 48%, #e9a99a); isolation: isolate; }
-.sea-moon { position: absolute; z-index: -1; left: calc(50% - 60px); top: 12%; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle at 40% 36%, #fff8e6, #ffe0a0); box-shadow: 0 0 70px 14px #ffe0a066; }
-.sea-wave { position: absolute; inset: 26% 0 -60%; }
-.sea-wave svg { position: absolute; left: 0; width: 200%; height: 100%; animation: drift 14s linear infinite; }
-.sea-0 svg { fill: #5bb8c4; opacity: .6; } .sea-1 svg { fill: #258b9d; opacity: .8; animation-duration: 10s; animation-direction: reverse; } .sea-2 svg { fill: #0c5464; animation-duration: 18s; }
-.sea-text { position: absolute; inset: 0 0 4.5rem; display: grid; place-content: center; justify-items: center; gap: .2rem; text-align: center; color: #fff; padding: 1rem; text-shadow: 0 2px 14px #06202acc; }
-.sea-text b { font: 600 clamp(1.4rem, 6vw, 2.1rem)/1.25 var(--display); } .sea-count { font: 600 3.4rem/1 var(--display); font-variant-numeric: tabular-nums; }
-.sea-go { position: absolute; left: 50%; bottom: 1.3rem; translate: -50% 0; display: inline-flex; align-items: center; gap: .5rem; min-height: 50px; padding: 0 1.6rem; border-radius: 99px; background: #fff; color: #0b5a69; font-weight: 700; white-space: nowrap; }
-.breaths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; margin-top: 1rem; }
-.breaths button { display: grid; gap: .2rem; align-content: start; padding: 1rem; border-radius: 22px; background: var(--card); text-align: left; box-shadow: inset 0 0 0 2px transparent, var(--shadow); transition: box-shadow .3s, background .3s; }
-.breaths button[aria-checked=true] { box-shadow: inset 0 0 0 2px var(--lagoon-mid); background: var(--lagoon-soft); color: var(--lagoon-ink); }
-.breaths small { color: var(--muted); } .breaths [aria-checked=true] small { color: inherit; } .breaths span { font-weight: 700; font-variant-numeric: tabular-nums; }
-.calm-set { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .6rem; margin-top: .9rem; }
-.calm-set > .choice { display: inline-flex; align-items: center; gap: .4rem; } .calm-set > .choice[aria-pressed=true] { background: var(--lagoon); color: #fff; }
-.senses { margin-top: 1.4rem; display: grid; gap: .8rem; min-height: 210px; align-content: start; overflow: hidden; } .senses > div { display: grid; gap: .8rem; justify-items: start; }
-.sense svg { color: var(--link); } .sense p:not(.muted) { font-size: 1.15rem; }
-
 /* Pomóż mi to napisać */
 .write-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2rem; margin-top: 1rem; align-items: start; }
 .write-pic { width: 100%; border-radius: 28px; aspect-ratio: 4 / 3; object-fit: cover; }
@@ -219,12 +200,11 @@ input[type=range] { padding: 0 !important; border: 0 !important; background: non
   .tile span { padding: .85rem .9rem; } .tile b { font-size: .95rem; } .tile small { font-size: .82rem; }
   .write-grid { grid-template-columns: minmax(0, 1fr); } .write-pic { display: none; }
   .says .pluska { width: 84px; height: 84px; }
-  .breaths { grid-template-columns: minmax(0, 1fr); } .breaths button { padding: .8rem 1rem; }
   .lesson-foot { flex-direction: column; align-items: stretch; gap: .7rem; }
   .lesson-foot > div:empty { display: none; }
   .path-pluska { width: 76px; height: 76px; }
 }
-@media (prefers-reduced-motion: reduce) { .sea-wave svg { animation: none; } .tile img { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .tile img { transition: none; } }
 .form { display: grid; gap: 1.1rem; }
 .form > label { display: grid; gap: .4rem; font-weight: 600; } .form :is(input, textarea) { font-weight: 400; }
 .form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } .form legend { padding: 0; margin-bottom: .5rem; font-weight: 600; }

@@ -6,6 +6,7 @@ import { DATE_KINDS, dateTitle, daysIn, inDays, nextDate, type DateKind, type Im
 import type { Person } from "../shared/types.ts";
 import { api, message, today as localToday } from "./api.ts";
 import { Choice, Modal, useToast } from "./ui.tsx";
+import { sure } from "./Ask.tsx";
 
 const MONTHS = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia"];
 
@@ -28,7 +29,7 @@ export function ImportantDates({ people, version, ask }: { people: Person[]; ver
               <div><b>{dateTitle(d)}</b><span>{d.day} {MONTHS[d.month - 1]}, {inDays(n)}{turns > 0 && ` (${turns}.)`}</span></div>
               {!!d.who && d.kind !== "other" && <button className="icon" aria-label={`Pomysł na prezent: ${dateTitle(d)}`} title="Pomysł na prezent"
                 onClick={() => ask(`Podsuń mi kilka pomysłów na prezent (${dateTitle(d)}) na podstawie tego, co już wiesz.`)}><Gift size={18} /></button>}
-              <button className="icon" aria-label={`Usuń: ${dateTitle(d)}`} onClick={() => confirm(`Usunąć datę „${dateTitle(d)}”?`) && void remove(d.id)}><Trash2 size={16} /></button>
+              <button className="icon" aria-label={`Usuń: ${dateTitle(d)}`} onClick={async () => { if (await sure({ title: "Usunąć tę datę?", what: dateTitle(d), yes: "Usuń" })) void remove(d.id); }}><Trash2 size={16} /></button>
             </motion.li>
           );
         })}</ul>

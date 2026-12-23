@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 export const requests: any[] = [];
 export const outage = { left: 0 };
 /** Odpowiedzi do sterowania z testów. */
-export const verdict = { next: "OK" }, groq = { busy: 0, wrong: [] as string[] };
+export const verdict = { next: "OK" }, groq = { busy: 0, wrong: [] as string[], /** Ile razy uciąć odpowiedź działu o tej nazwie i największa dozwolona odpowiedź. */ cut: "", cuts: 0, room: 0, calls: 0 };
 /** Atrapa Luna-1.5 Learn: plan, dział i sprawdzenie odpowiedzi. */
 function course(body: any) {
   const p = body.response_format.json_schema.schema.properties, said: string = body.messages.at(-1).content;
@@ -58,7 +58,11 @@ export const fake = createServer(async (req, res) => {
   if (outage.left > 0) { outage.left--; res.writeHead(503).end("content safety screening is temporarily unavailable"); return; }
   if (!body.stream) {
     const send = (content: string) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ id: "c1", object: "chat.completion", created: 1, model: body.model, choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content } }] })); };
-    if (body.response_format) { if (groq.busy > 0) { groq.busy--; res.writeHead(429, { "retry-after": "0.1" }).end("{}"); return; } send(JSON.stringify(course(body))); return; }
+    if (body.response_format) {
+      groq.calls++;
+      if (groq.room && body.max_completion_tokens > groq.room) { res.writeHead(413, { "Content-Type": "application/json" }).end(JSON.stringify({ error: { message: `Request too large on tokens per minute (TPM): Limit 8000, Requested ${8000 + body.max_completion_tokens - groq.room}, please reduce`, code: "rate_limit_exceeded" } })); return; }
+      if (groq.cuts > 0 && body.messages.at(-1).content.includes(`Ten dział: ${groq.cut}`)) { groq.cuts--; res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ id: "c1", object: "chat.completion", created: 1, model: body.model, choices: [{ index: 0, finish_reason: "length", message: { role: "assistant", content: '{"explain":"Urwa' } }] })); return; }
+      if (groq.busy > 0) { groq.busy--; res.writeHead(429, { "retry-after": "0.1" }).end("{}"); return; } send(JSON.stringify(course(body))); return; }
     if (/Oceniasz, czy zdjęcie/.test(body.messages[0].content)) { send(verdict.next); return; }
     if (/trudną wiadomość/.test(body.messages[0].content)) { send('{"warm":"Zależy mi na Tobie i chcę to wyjaśnić.","calm":"Chcę spokojnie wrócić do wczoraj.","firm":"Nie zgadzam się na taki ton.","tip":"Wyślij to, gdy emocje opadną."}'); return; }
     // Korekta oddaje tekst bez zmian, poza jednym celowym błędem do testu.

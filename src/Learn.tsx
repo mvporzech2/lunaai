@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, BellRing, BookOpen, CalendarCheck, Check, ChevronRight, Droplet, Droplets, Layers, Lock, Play, Sparkles, Star, Trash2, Waves } from "lucide-react";
+import { ArrowLeft, BellRing, BookOpen, CalendarCheck, Check, ChevronRight, Droplet, Droplets, Layers, Lock, Play, RotateCcw, Sparkles, Star, Trash2, Waves } from "lucide-react";
 import type { Me } from "../shared/types.ts";
 import { gentleStreak, KEEP_DAYS, LEVELS, type Card, type Course, type CourseInfo, type Exercise, type LearnHome, type Level } from "../shared/learn.ts";
 import { LANGUAGES, languageCards, languageLesson, UNITS, type Lang } from "../shared/languages.ts";
@@ -12,6 +12,7 @@ import { addDays } from "../shared/cycle.ts";
 import { BackToMore } from "./More.tsx";
 import { Pluska, PluskaSays } from "./Pluska.tsx";
 import { Choice, Modal, Page, useToast } from "./ui.tsx";
+import { sure } from "./Ask.tsx";
 
 const COLORS = ["#12778a", "#c4453a", "#6a4fc0", "#a86400"];
 const SIDE = [0, 52, 80, 52, 0, -52, -80, -52], STEP = 176;
@@ -44,7 +45,8 @@ export function LearnPage({ me }: { me: Me }) {
     try { const full = await api<Course>("GET", `/learn/${c.id}`); setOpen({ id: full.id, title: full.title, units: full.units, exam: full.exam, items: (id) => full.units.flatMap((u) => u.lessons).find((l) => l.id === id)?.items ?? [] }); }
     catch (e) { toast(message(e)); void load(); }
   };
-  const remove = async (c: CourseInfo) => { if (c.status !== "failed" && !confirm(`Usunąć kurs „${c.title}”?`)) return; try { await api("DELETE", `/learn/${c.id}`); } catch (e) { toast(message(e)); } void load(); };
+  const again = async (c: CourseInfo) => { try { await api("POST", `/learn/${c.id}/retry`); } catch (e) { toast(message(e)); } void load(); };
+  const remove = async (c: CourseInfo) => { if (c.status !== "failed" && !(await sure({ title: "Usunąć ten kurs?", what: c.title, text: "Postęp w tym kursie też zniknie.", yes: "Usuń" }))) return; try { await api("DELETE", `/learn/${c.id}`); } catch (e) { toast(message(e)); } void load(); };
   if (open) return <Path key={open.id} open={open} stars={home?.stars[open.id] ?? {}} onBack={() => setOpen(null)} onChange={load} />;
 
   const streak = gentleStreak(home?.stats.days ?? [], today()), now = home?.stats.days.includes(today());
@@ -88,7 +90,7 @@ export function LearnPage({ me }: { me: Me }) {
         {home.courses.map((c) => (
           <motion.li key={c.id} layout data-status={c.status} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }}>
             {c.status === "building" ? <Building c={c} /> : c.status === "failed"
-              ? <><Pluska size={64} mood="sad" /><div><h3>{c.topic}</h3><p>{c.error}</p></div></>
+              ? <><Pluska size={64} mood="sad" /><div className="flop"><h3>{c.title}</h3><p>{c.retry ? "Utknęłam w połowie, ale to, co gotowe, zostało zapisane." : c.error}</p>{c.retry && <><div className="mini-bar big" aria-hidden="true"><i style={{ width: `${Math.max(6, c.progress * 100)}%` }} /></div><motion.button className="primary" whileTap={{ scale: 0.95 }} onClick={() => void again(c)}><RotateCcw size={17} /> Dokończ kurs</motion.button></>}</div></>
               : <button className="course-go" onClick={() => void enter(c)}><Dial part={c.done / Math.max(1, c.total)}><Sparkles size={20} /></Dial><div><h3>{c.title}</h3><p>{c.done} z {c.total} lekcji, {left(c.expires)}{c.exam ? `, sprawdzian ${pretty(c.exam)}` : ""}</p></div><ChevronRight size={20} /></button>}
             <button className="icon" aria-label={`Usuń kurs: ${c.title}`} onClick={() => void remove(c)}><Trash2 size={17} /></button>
           </motion.li>

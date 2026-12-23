@@ -15,6 +15,8 @@ import { HealthPage } from "./Health.tsx";
 import { ProfilePage } from "./Profile.tsx";
 import { MoreIcon, PersonIcon, TalkIcon } from "./NavIcons.tsx";
 import { LearnPage } from "./Learn.tsx";
+import { Fresh } from "./Fresh.tsx";
+import { AskHost } from "./Ask.tsx";
 import { GoalsPage } from "./Goals.tsx";
 import { CalmPage } from "./Calm.tsx";
 import { MemoriesPage, MorePage, WritePage } from "./More.tsx";
@@ -106,6 +108,7 @@ function Shell({ me, setMe, refresh, logOut }: { me: Me; setMe: (m: Me | null) =
 
   return (
     <motion.div className="shell" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+      <Fresh /><AskHost />
       <nav className="nav" aria-label="Główna nawigacja">
         <div className="brand"><Logo size={34} /><span>luna</span></div>
         {TABS.map(({ id, label, icon: Icon }) => (

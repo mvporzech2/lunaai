@@ -9,6 +9,7 @@ import { MoodPicker } from "./Mood.tsx";
 import { shrink } from "./picture.ts";
 import { useVoice, voiceReady } from "./useVoice.ts";
 import { Logo, Orb, Page, useToast } from "./ui.tsx";
+import { sure } from "./Ask.tsx";
 
 type Item = { key: string; role: "user" | "assistant"; content: string; meta: ChatMeta; /** Zdjęcie widoczne od razu po wysłaniu, zanim trafi na serwer. */ photo?: string };
 
@@ -166,7 +167,7 @@ export function Chat({ me, chat, day, setDay, ask }: { me: Me; chat: ChatState; 
           {chat.conversations.map((c) => (
             <motion.li key={c.id} layout="position" initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -14 }} data-active={c.id === chat.current}>
               <button onClick={() => { void chat.open(c.id); setDrawer(false); }}>{c.title}</button>
-              <button className="icon" aria-label={`Usuń rozmowę: ${c.title}`} onClick={() => confirm("Usunąć tę rozmowę? Notatki w Informacjach zostaną.") && void chat.remove(c.id)}><Trash2 size={16} /></button>
+              <button className="icon" aria-label={`Usuń rozmowę: ${c.title}`} onClick={async () => { if (await sure({ title: "Usunąć tę rozmowę?", what: c.title, text: "Zniknie na zawsze. Notatki w Informacjach zostaną.", yes: "Usuń" })) void chat.remove(c.id); }}><Trash2 size={16} /></button>
             </motion.li>
           ))}
         </AnimatePresence>

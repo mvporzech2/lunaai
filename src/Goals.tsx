@@ -7,6 +7,7 @@ import type { Mood } from "../shared/life.ts";
 import { api, message, today } from "./api.ts";
 import { BackToMore } from "./More.tsx";
 import { Choice, Modal, Page, useToast } from "./ui.tsx";
+import { sure } from "./Ask.tsx";
 
 export const GOAL_PIC: Record<GoalIcon, typeof Star> = { sleep: Moon, water: Droplet, move: Footprints, read: BookOpen, phone: SmartphoneNfc, people: HeartHandshake, calm: Waves, star: Star };
 const IDEAS: [string, GoalIcon, number][] = [["Śpię co najmniej 8 godzin", "sleep", 5], ["Piję 6 szklanek wody", "water", 5], ["Idę na spacer", "move", 3], ["Czytam 10 stron", "read", 4], ["Odkładam telefon godzinę przed snem", "phone", 4], ["Dzwonię do kogoś bliskiego", "people", 1]];
@@ -24,7 +25,7 @@ export function GoalsPage() {
     setGoals((all) => all?.map((x) => (x.id === g.id ? { ...x, days: done ? [...x.days, date] : x.days.filter((d) => d !== date) } : x)));
     try { await api("PUT", `/goals/${g.id}/${date}`, { done }); } catch (e) { setGoals(before); toast(message(e)); }
   };
-  const remove = async (g: Goal) => { if (!confirm(`Usunąć cel „${g.title}” razem z historią?`)) return; try { setGoals(await api<Goal[]>("DELETE", `/goals/${g.id}`)); } catch (e) { toast(message(e)); } };
+  const remove = async (g: Goal) => { if (!(await sure({ title: "Usunąć ten cel?", what: g.title, text: "Zniknie razem z całą historią.", yes: "Usuń" }))) return; try { setGoals(await api<Goal[]>("DELETE", `/goals/${g.id}`)); } catch (e) { toast(message(e)); } };
   const today7 = goals?.filter((g) => g.days.includes(now)).length ?? 0;
   return (
     <Page className="goals">

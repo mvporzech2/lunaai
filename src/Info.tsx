@@ -10,6 +10,7 @@ import { ImportantDates } from "./Dates.tsx";
 import { Page, useToast } from "./ui.tsx";
 import { BackToMore } from "./More.tsx";
 import type { Look } from "../shared/look.ts";
+import { sure } from "./Ask.tsx";
 
 export function InfoPage({ me, setMe, version, mood, ask }: { me: Me; setMe: (m: Me) => void; version: number; mood: number | null; ask: (t: string) => void }) {
   const toast = useToast();
@@ -43,7 +44,7 @@ export function InfoPage({ me, setMe, version, mood, ask }: { me: Me; setMe: (m:
           <button className="secondary" aria-expanded={styling} onClick={() => setStyling(!styling)}><Palette size={17} /> {styling ? "Gotowe" : "Zmień wygląd"}</button>
           <button className="secondary" onClick={() => setShooting(true)}><Camera size={17} /> {face ? "Nowe zdjęcie" : "Model ze zdjęcia"}</button>
         </div>
-        {face && <button className="danger-link" onClick={() => confirm("Usunąć model ze zdjęcia i wrócić do zwykłej postaci?") && void forgetFaces().then(() => setFace(null), (e) => toast(message(e)))}><Trash2 size={15} /> Usuń model ze zdjęcia</button>}
+        {face && <button className="danger-link" onClick={async () => { if (await sure({ title: "Usunąć model ze zdjęcia?", text: "Wróci zwykła postać.", yes: "Usuń" })) void forgetFaces().then(() => setFace(null), (e) => toast(message(e))); }}><Trash2 size={15} /> Usuń model ze zdjęcia</button>}
         {shooting && <PhotoModel me={me} onClose={() => setShooting(false)} onDone={(f, look) => { setFace(f); setShooting(false); void restyle(look); }} />}
       </aside>
       <div className="info-main">
@@ -100,7 +101,7 @@ function PersonCard({ person: p, index, act }: { person: Person; index: number; 
             <div>
               {p.summary && <p>{p.summary}</p>}
               {p.facts.length ? <Facts facts={p.facts} act={act} /> : <p className="muted">Nie mam jeszcze szczegółów. Opowiedz mi więcej w rozmowie.</p>}
-              <button className="danger-link" onClick={() => confirm(`Usunąć wszystkie notatki o: ${p.name}?`) && void act(() => api("DELETE", `/people/${p.id}`))}><Trash2 size={15} /> Usuń osobę</button>
+              <button className="danger-link" onClick={async () => { if (await sure({ title: "Usunąć tę osobę?", what: p.name, text: "Znikną wszystkie notatki o tej osobie.", yes: "Usuń" })) void act(() => api("DELETE", `/people/${p.id}`)); }}><Trash2 size={15} /> Usuń osobę</button>
             </div>
           </motion.div>
         )}

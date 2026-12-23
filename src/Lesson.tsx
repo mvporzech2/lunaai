@@ -7,6 +7,7 @@ import { plain, shuffle, starsFor, type Exercise } from "../shared/learn.ts";
 import { Pluska } from "./Pluska.tsx";
 import { Bubbles } from "./Scene.tsx";
 import { soundRight, soundWrong } from "./sound.ts";
+import { sure } from "./Ask.tsx";
 
 const PRAISE = ["Brawo!", "Dokładnie tak!", "Pięknie!", "Tak jest!", "Świetnie!"], COMFORT = ["Prawie!", "Nic się nie stało.", "To podchwytliwe.", "Zaraz to powtórzymy."];
 
@@ -82,11 +83,11 @@ export function LessonPlayer({ title, items, onClose, onDone }: { title: string;
   };
   const go = useRef(() => {});
   go.current = () => { if (end) onClose(); else if (shown) next(); else if (answer.ready) check(); };
-  const leave = () => { if (end || at === 0 || confirm("Przerwać lekcję? Postęp z niej przepadnie.")) onClose(); };
+  const leave = async () => { if (end || at === 0 || await sure({ title: "Przerwać lekcję?", text: "Postęp z tej lekcji przepadnie.", yes: "Przerwij", no: "Uczę się dalej", icon: <Pluska size={96} mood="sad" /> })) onClose(); };
   const out = useRef(leave); out.current = leave;
   useEffect(() => {
     const key = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") out.current();
+      if (ev.key === "Escape") void out.current();
       // Enter na przycisku i tak go naciska.
       if (ev.key === "Enter" && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); go.current(); }
     };
@@ -111,7 +112,7 @@ export function LessonPlayer({ title, items, onClose, onDone }: { title: string;
       ) : (
         <>
           <Bubbles count={8} />
-          <header className="lesson-top"><button className="icon" aria-label="Przerwij lekcję" onClick={leave}><X size={22} /></button><div className="lesson-bar" role="progressbar" aria-label="Postęp lekcji" aria-valuenow={at} aria-valuemin={0} aria-valuemax={queue.length}><motion.div initial={false} animate={{ width: `${((at + (shown && answer.right ? 1 : 0)) / queue.length) * 100}%` }} transition={{ type: "spring", stiffness: 120, damping: 20 }} /></div></header>
+          <header className="lesson-top"><button className="icon" aria-label="Przerwij lekcję" onClick={() => void leave()}><X size={22} /></button><div className="lesson-bar" role="progressbar" aria-label="Postęp lekcji" aria-valuenow={at} aria-valuemin={0} aria-valuemax={queue.length}><motion.div initial={false} animate={{ width: `${((at + (shown && answer.right ? 1 : 0)) / queue.length) * 100}%` }} transition={{ type: "spring", stiffness: 120, damping: 20 }} /></div></header>
           <AnimatePresence mode="wait">
             <motion.section key={now.key} className="lesson-body" initial={{ opacity: 0, x: 50 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -50, transition: { duration: 0.15 } }}>
               {!now.first ? <p className="again">Jeszcze raz</p> : row > 2 && <motion.p className="combo" initial={{ scale: 0.5, rotate: -6 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 260, damping: 11 }}><Flame size={16} /> {row} dobrze z rzędu</motion.p>}

@@ -99,6 +99,37 @@ test("niebezpieczny temat jest odrzucony, a dziennie powstają najwyżej dwa kur
   await call("DELETE", `/learn/${second.id}`);
   assert.equal((await call("POST", "/learn", { topic: "Kosmos", level: "start" })).status, 429);
 });
+test("urwana odpowiedź i za duże pytanie nie psują kursu, a uparty dział jest pomijany", async () => {
+  groq.cut = "Gwiazdy"; groq.cuts = 1; groq.room = 5000;
+  await call("POST", "/learn", { topic: "Kosmos", level: "start" });
+  const first = await finished();
+  assert.equal(first.status, "ready");
+  assert.equal(((await call("GET", `/learn/${first.id}`)).data as Course).units.length, 4);
+  await call("DELETE", `/learn/${first.id}`);
+  groq.cuts = 99; groq.room = 0;
+  await call("POST", "/learn", { topic: "Kosmos", level: "start" });
+  const second = await finished();
+  assert.equal(second.status, "ready");
+  assert.deepEqual(((await call("GET", `/learn/${second.id}`)).data as Course).units.map((u) => u.title), ["Układ Słoneczny", "Galaktyki", "Czarne dziury"]);
+  groq.cuts = 0;
+});
+test("nieudany kurs można dokończyć bez zaczynania od nowa i bez dziennego limitu", async () => {
+  await call("POST", "/learn", { topic: "Kosmos", level: "start" });
+  const c = await finished(), all = db.collection<any>("courses"), doc = (await all.findOne({ _id: c.id }))!;
+  await db.collection<any>("course_log").insertOne({ _id: "x", user_id: doc.user_id, at: new Date() });
+  // Tak wygląda kurs, który padł na czwartym dziale przed poprawką.
+  await all.updateOne({ _id: c.id }, { $set: { status: "failed", step: 4, fails: 4, units: doc.units.slice(0, 3), error: "Coś poszło nie tak przy tworzeniu kursu. Spróbuj jeszcze raz za jakiś czas." } });
+  assert.equal((await home()).courses[0].retry, true);
+  groq.calls = 0;
+  assert.equal((await call("POST", `/learn/${c.id}/retry`)).status, 200);
+  assert.equal((await call("POST", `/learn/${c.id}/retry`)).status, 404);
+  const again = await finished();
+  assert.equal(again.status, "ready");
+  assert.equal(groq.calls, 3);
+  assert.equal(((await call("GET", `/learn/${c.id}`)).data as Course).units.length, 4);
+  await all.updateOne({ _id: c.id }, { $set: { status: "failed", error: "Tego tematu nie poprowadzę." } });
+  assert.equal((await call("POST", `/learn/${c.id}/retry`)).status, 404);
+});
 test("przerwany kurs wraca od ostatniego kroku", async () => {
   await call("POST", "/learn", { topic: "Kosmos", level: "start" });
   const c = await finished(), all = db.collection<any>("courses"), doc = (await all.findOne({ _id: c.id }))!;
