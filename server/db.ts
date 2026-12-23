@@ -1,4 +1,5 @@
-import { MongoClient, ObjectId, type Collection, type Db, type Document } from "mongodb";
+import { createHash } from "node:crypto";
+import { MongoClient, ObjectId, type Collection, type CreateIndexesOptions, type Db, type Document } from "mongodb";
 import type { Category, ChatMeta, Conversation, Gender, Me, Message, Person, Relationship, Summary } from "../shared/types.ts";
 import type { Look } from "../shared/look.ts";
 import { addDays, diffDays, type Period } from "../shared/cycle.ts";
@@ -31,6 +32,26 @@ export const OWNED = ["conversations", "messages", "usage", "people", "facts", "
 let users: Collection<User>, sessions: Collection<SessionDoc>, conversations: Collection<ConversationDoc>, messages: Collection<MessageDoc>,
   usage: Collection<UsageDoc>, people: Collection<PersonDoc>, facts: Collection<FactDoc>, periods: Collection<PeriodDoc>, logs: Collection<LogDoc>;
 
+const UNIQUE = { unique: true }, EXPIRES = { expireAfterSeconds: 0 };
+const INDEXES: [string, Record<string, 1 | -1>, CreateIndexesOptions?][] = [
+  ["users", { google_sub: 1 }, UNIQUE], ["users", { "pin_reset.hash": 1 }, { sparse: true }],
+  ["sessions", { expires_at: 1 }, EXPIRES], ["sessions", { user_id: 1 }],
+  ["conversations", { user_id: 1, updated_at: -1 }],
+  ["messages", { conversation_id: 1, _id: 1 }], ["messages", { user_id: 1 }],
+  ["usage", { expires_at: 1 }, EXPIRES], ["usage", { user_id: 1 }],
+  ["people", { user_id: 1, key: 1 }, UNIQUE],
+  ["facts", { user_id: 1, person_id: 1, key: 1 }, UNIQUE],
+  ["periods", { user_id: 1, start: 1 }, UNIQUE],
+  ["day_logs", { user_id: 1, date: 1 }, UNIQUE],
+  ["moods", { user_id: 1, date: 1 }, UNIQUE],
+  ["dates", { user_id: 1, key: 1 }, UNIQUE],
+  ["follow_ups", { user_id: 1, key: 1 }, UNIQUE],
+  ["weeks", { user_id: 1, week: 1 }, UNIQUE],
+  ["push", { user_id: 1 }], ["passkeys", { user_id: 1 }], ["goals", { user_id: 1 }], ["learn_stats", { user_id: 1 }],
+  // Zdjęcia, kursy i ich postępy MongoDB kasuje sama po terminie.
+  ...["photos", "courses", "course_log", "learn_progress"].flatMap((name): [string, Record<string, 1>, CreateIndexesOptions?][] => [[name, { user_id: 1 }], [name, { expires_at: 1 }, EXPIRES]]),
+];
+
 /** Łączy z bazą i zakłada indeksy. Kolekcje MongoDB tworzy sam przy pierwszym zapisie. */
 export async function connect(uri: string, name = process.env.MONGODB_DB || "luna", { maxIdleTimeMS, onClient }: { maxIdleTimeMS?: number; onClient?: (c: MongoClient) => void } = {}) {
   client = new MongoClient(uri, { serverSelectionTimeoutMS: 8000, ignoreUndefined: true, ...(maxIdleTimeMS && { maxIdleTimeMS }) });
@@ -40,25 +61,11 @@ export async function connect(uri: string, name = process.env.MONGODB_DB || "lun
   users = db.collection("users"); sessions = db.collection("sessions"); conversations = db.collection("conversations");
   messages = db.collection("messages"); usage = db.collection("usage"); people = db.collection("people");
   facts = db.collection("facts"); periods = db.collection("periods"); logs = db.collection("day_logs");
-  await Promise.all([
-    users.createIndex({ google_sub: 1 }, { unique: true }), users.createIndex({ "pin_reset.hash": 1 }, { sparse: true }),
-    sessions.createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }), sessions.createIndex({ user_id: 1 }),
-    conversations.createIndex({ user_id: 1, updated_at: -1 }),
-    messages.createIndex({ conversation_id: 1, _id: 1 }), messages.createIndex({ user_id: 1 }),
-    usage.createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }), usage.createIndex({ user_id: 1 }),
-    people.createIndex({ user_id: 1, key: 1 }, { unique: true }),
-    facts.createIndex({ user_id: 1, person_id: 1, key: 1 }, { unique: true }),
-    periods.createIndex({ user_id: 1, start: 1 }, { unique: true }),
-    logs.createIndex({ user_id: 1, date: 1 }, { unique: true }),
-    db.collection("moods").createIndex({ user_id: 1, date: 1 }, { unique: true }),
-    db.collection("dates").createIndex({ user_id: 1, key: 1 }, { unique: true }),
-    db.collection("follow_ups").createIndex({ user_id: 1, key: 1 }, { unique: true }),
-    db.collection("weeks").createIndex({ user_id: 1, week: 1 }, { unique: true }),
-    db.collection("push").createIndex({ user_id: 1 }), db.collection("passkeys").createIndex({ user_id: 1 }),
-    db.collection("goals").createIndex({ user_id: 1 }), db.collection("learn_stats").createIndex({ user_id: 1 }),
-    // Zdjęcia, kursy i ich postępy MongoDB kasuje sama po terminie.
-    ...["photos", "courses", "course_log", "learn_progress"].flatMap((name) => [db.collection(name).createIndex({ user_id: 1 }), db.collection(name).createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 })]),
-  ]);
+  // Sprawdzanie wszystkich indeksów przy każdym starcie opóźniało pierwsze żądanie, więc robimy to tylko po zmianie ich listy.
+  const mark = createHash("sha256").update(JSON.stringify(INDEXES)).digest("hex").slice(0, 16), setup = db.collection<{ _id: string; mark: string }>("setup");
+  if ((await setup.findOne({ _id: "indexes" }))?.mark === mark) return;
+  await Promise.all(INDEXES.map(([name, keys, options]) => db.collection(name).createIndex(keys, options)));
+  await setup.updateOne({ _id: "indexes" }, { $set: { mark } }, { upsert: true });
 }
 export const close = async () => { await client?.close(); };
 // ObjectId rośnie z czasem, więc sortowanie po _id daje kolejność dodania.

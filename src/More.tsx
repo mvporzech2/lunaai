@@ -7,6 +7,7 @@ import type { Month, SearchHit, Tone, TimelineEvent, Written } from "../shared/g
 import { MOODS } from "../shared/life.ts";
 import { api, message, today } from "./api.ts";
 import { GOAL_PIC } from "./Goals.tsx";
+import { warmInfo } from "./notes.ts";
 import { Orb, Page, useToast } from "./ui.tsx";
 
 const TILES = [
@@ -20,13 +21,21 @@ const TILES = [
   { id: "informacje", img: "informacje", title: "Informacje", text: "Notatki, bliscy i Twoja postać", size: "wide" },
 ];
 export function MorePage({ me }: { me: Me }) {
+  // Informacje przygotowują się, gdy ktoś ogląda kafelki. Przy oszczędzaniu danych postać czeka na dotknięcie kafelka.
+  useEffect(() => {
+    warmInfo(me, false);
+    if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const t = setTimeout(() => warmInfo(me, true), 700);
+    return () => clearTimeout(t);
+  }, []);
+  const ready = (id: string) => { if (id === "informacje") warmInfo(me, true); };
   const tiles = TILES.filter((t) => t.id !== "zdrowie" || me.hasHealth);
   return (
     <Page className="more">
       <h1>Inne</h1>
       <motion.nav className="tiles" data-health={me.hasHealth} aria-label="Pozostałe miejsca" initial="off" animate="on" variants={{ on: { transition: { staggerChildren: 0.055 } } }}>
         {tiles.map((t) => (
-          <motion.a key={t.id} href={`#${t.id}`} className={`tile ${t.size}`} variants={{ off: { opacity: 0, scale: 0.72, y: 34 }, on: { opacity: 1, scale: 1, y: 0, transition: { type: "spring", stiffness: 340, damping: 22 } } }}>
+          <motion.a key={t.id} onPointerDown={() => ready(t.id)} onPointerEnter={() => ready(t.id)} href={`#${t.id}`} className={`tile ${t.size}`} variants={{ off: { opacity: 0, scale: 0.72, y: 34 }, on: { opacity: 1, scale: 1, y: 0, transition: { type: "spring", stiffness: 340, damping: 22 } } }}>
             <img src={`/okladki/${t.img}.jpg`} alt="" draggable={false} /><span><b>{t.title}</b><small>{t.text}</small></span>
           </motion.a>
         ))}

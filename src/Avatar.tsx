@@ -1,13 +1,14 @@
-import { Component, lazy, Suspense, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { Maximize2, ScanFace } from "lucide-react";
 import { fullLook, LOOK, LOOK_KEYS, lookLabel, option, type Look, type LookKey } from "../shared/look.ts";
 import type { Gender } from "../shared/types.ts";
 import type { FaceModel } from "./faceStore.ts";
+import { loadAvatar, warmFigure } from "./figure.ts";
 import { Orb } from "./ui.tsx";
 
 // three.js jest duże, więc ładuje się dopiero, gdy postać jest potrzebna.
-const Avatar3D = lazy(() => import("./Avatar3D.tsx"));
+const Avatar3D = lazy(loadAvatar);
 
 class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -19,6 +20,8 @@ const SEASONS = ["zima", "zima", "wiosna", "wiosna", "wiosna", "lato", "lato", "
 
 export function Avatar({ look, gender, height, age = 25, mood = null, model = null, close = false }: { look: Look; gender: Gender | null; height: number; age?: number; mood?: number | null; model?: FaceModel | null; close?: boolean }) {
   const [face, setFace] = useState(close), [ready, setReady] = useState(false);
+  // Pliki postaci pobierają się razem z kodem 3D, a nie dopiero po nim.
+  useEffect(() => warmFigure(look, gender, model?.kind), [look, gender, model?.kind]);
   const full = fullLook(look, gender);
   const label = `Twoja postać 3D: ${LOOK_KEYS.filter((k) => look[k]).map((k) => `${LOOK[k].label.toLowerCase()} ${lookLabel(k, full[k])}`).join(", ") || "wygląd domyślny"}`;
   return (
@@ -26,7 +29,7 @@ export function Avatar({ look, gender, height, age = 25, mood = null, model = nu
       <div className="avatar-in" role="img" aria-label={label}><Guard>
         <Suspense fallback={<div className="avatar-wait"><Orb size={64} active /></div>}>
           {!ready && <div className="avatar-wait avatar-over"><Orb size={64} active /></div>}
-          <motion.div className="avatar-in" initial={{ opacity: 0 }} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.8 }}><Avatar3D look={full} gender={gender} age={age} height={height} face={model} zoom={face} mood={mood} onReady={() => setReady(true)} /></motion.div>
+          <motion.div className="avatar-in" initial={{ opacity: 0 }} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.45 }}><Avatar3D look={full} gender={gender} age={age} height={height} face={model} zoom={face} mood={mood} onReady={() => setReady(true)} /></motion.div>
         </Suspense>
       </Guard></div>
       <button type="button" className="icon avatar-zoom" aria-label={face ? "Pokaż całą postać" : "Przybliż twarz"} onClick={() => setFace(!face)}>{face ? <Maximize2 size={18} /> : <ScanFace size={19} />}</button>

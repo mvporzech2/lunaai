@@ -137,3 +137,16 @@ test("powiadomienia: obcy adres odrzucony, najwyżej raz dziennie", async () => 
   await push.sendReminders({ today: "2026-12-16", hour: 17 });
   assert.equal((await users.findOne({ _id: me._id }))!.reminded_on, "2026-12-16");
 });
+
+test("indeksy zakładają się raz, a kolejny start tylko sprawdza znacznik", async () => {
+  const names = async () => (await db.collection("facts").indexes()).map((i) => i.name);
+  assert.ok((await names()).includes("user_id_1_person_id_1_key_1"));
+  const setup = db.collection<{ _id: string; mark: string }>("setup"), mark = (await setup.findOne({ _id: "indexes" }))?.mark;
+  assert.ok(mark);
+  // Nieaktualny znacznik oznacza zmianę listy: brakujący indeks musi wrócić.
+  await db.collection("facts").dropIndex("user_id_1_person_id_1_key_1");
+  await setup.updateOne({ _id: "indexes" }, { $set: { mark: "stary" } });
+  await db.close(); await db.connect(mongo.getUri(), "life");
+  assert.ok((await names()).includes("user_id_1_person_id_1_key_1"));
+  assert.equal((await db.collection<{ _id: string; mark: string }>("setup").findOne({ _id: "indexes" }))?.mark, mark);
+});

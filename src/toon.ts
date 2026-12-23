@@ -1,7 +1,7 @@
 // Stylizowana postać z pakietu Quaternius „Universal Base Characters” (CC0), przygotowanego przez tools/avatar/build.mjs.
 // Jednostką jest metr, postać patrzy w +z, jej lewa strona to +x. Ubrania powstają na miejscu z kształtu ciała.
 import {
-  AdditiveBlending, Bone, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, Color, DoubleSide, Euler, Float32BufferAttribute, FrontSide, Group,
+  AdditiveBlending, Bone, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, Color, DoubleSide, Euler, Float32BufferAttribute, FrontSide, Group, LoadingManager,
   MathUtils, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Quaternion, RepeatWrapping, ShaderChunk, Shape, ShapeGeometry, SkinnedMesh, SphereGeometry,
   SRGBColorSpace, Texture, TextureLoader, TubeGeometry, Vector3, Vector4, type Material, type WebGLProgramParametersWithUniforms,
 } from "three";
@@ -10,25 +10,30 @@ import { clone as cloneRig } from "three/addons/utils/SkeletonUtils.js";
 import { option, type FullLook } from "../shared/look.ts";
 import type { Gender } from "../shared/types.ts";
 import type { FaceModel } from "./faceStore.ts";
+import { asset, grab, parts, texturesOf } from "./figure.ts";
 
-const DIR = "/postac/";
+// Pliki mają w nazwie skrót zawartości, więc nazwy tekstur zapisane w modelach tłumaczymy na prawdziwe adresy.
+const manager = new LoadingManager().setURLModifier((url) => asset(url.split("/").pop()!) ?? url);
 const files = new Map<string, Promise<GLTF>>();
 const gltf = (name: string) => {
-  if (!files.has(name)) files.set(name, new GLTFLoader().loadAsync(`${DIR}${name}.gltf`).catch((e) => { files.delete(name); throw e; }));
+  if (!files.has(name)) files.set(name, Promise.all([`${name}.bin`, ...texturesOf(name)].map(grab)).then(() => new GLTFLoader(manager).loadAsync(`${name}.bin`)).catch((e) => { files.delete(name); throw e; }));
   return files.get(name)!;
 };
 const pictures = new Map<string, Promise<Texture>>();
 const picture = (name: string) => {
-  if (!pictures.has(name)) pictures.set(name, new TextureLoader().loadAsync(`${DIR}${name}.webp`).then((t) => { t.flipY = false; t.colorSpace = SRGBColorSpace; t.anisotropy = 8; return t; }, (e) => { pictures.delete(name); throw e; }));
+  if (!pictures.has(name)) pictures.set(name, grab(`${name}.webp`).then(() => new TextureLoader(manager).loadAsync(`${name}.webp`)).then((t) => { t.flipY = false; t.colorSpace = SRGBColorSpace; t.anisotropy = 8; return t; }, (e) => { pictures.delete(name); throw e; }));
   return pictures.get(name)!;
 };
-/** Pobiera z góry pliki postaci, np. kiedy ktoś otwiera okno zdjęcia. */
-export const preload = (female: boolean) => Promise.all([gltf(female ? "f" : "m"), picture(`skin_${female ? "f" : "m"}_light`)]);
 
 export type Person = { look: FullLook; gender: Gender | null; age: number; height: number; face: FaceModel | null };
 
 // ---------- analiza siatki ----------
 type Rig = { names: string[]; at: Vector3[]; inv: Matrix4[]; find: (n: string) => number };
+/** Dla każdej kości: jej nazwa bez strony i numer następnej kości. */
+function chain(rig: Rig) {
+  const plain = rig.names.map(base);
+  return { plain, next: rig.names.map((name, i) => { const next = NEXT[plain[i]]; return next ? rig.find(next === "Head" || next.startsWith("spine") || next === "neck_01" ? next : next + side(name)) : -1; }) };
+}
 function rigOf(m: SkinnedMesh): Rig {
   const names = m.skeleton.bones.map((b) => b.name), inv = m.skeleton.boneInverses;
   return { names, inv, at: inv.map((i) => new Vector3().setFromMatrixPosition(i.clone().invert())), find: (n) => names.indexOf(n) };
@@ -42,37 +47,33 @@ const side = (n: string) => (n.endsWith("_l") ? "_l" : n.endsWith("_r") ? "_r" :
 /** Dla każdego punktu: najważniejsza kość i miejsce wzdłuż niej (0 przy stawie, 1 przy następnym). */
 function analyse(g: BufferGeometry, rig: Rig) {
   const n = g.attributes.position.count, idx = g.attributes.skinIndex, w = g.attributes.skinWeight, pos = g.attributes.position;
-  const bone = new Int16Array(n), t = new Float32Array(n), p = new Vector3(), a = new Vector3();
+  const bone = new Int16Array(n), t = new Float32Array(n), p = new Vector3(), a = new Vector3(), { plain, next } = chain(rig);
   for (let i = 0; i < n; i++) {
     let best = 0, bw = -1;
     for (let k = 0; k < 4; k++) { const v = w.getComponent(i, k); if (v > bw) { bw = v; best = idx.getComponent(i, k); } }
     bone[i] = best;
-    const name = rig.names[best], next = NEXT[base(name)];
-    if (next) {
-      const j = rig.find(next === "Head" || next.startsWith("spine") || next === "neck_01" ? next : next + side(name));
-      if (j >= 0) { a.subVectors(rig.at[j], rig.at[best]); p.fromBufferAttribute(pos, i).sub(rig.at[best]); t[i] = p.dot(a) / a.lengthSq(); }
-    }
+    const j = next[best];
+    if (j >= 0) { a.subVectors(rig.at[j], rig.at[best]); p.fromBufferAttribute(pos, i).sub(rig.at[best]); t[i] = p.dot(a) / a.lengthSq(); }
   }
-  return { bone, t, name: (i: number) => base(rig.names[bone[i]]) };
+  return { bone, t, name: (i: number) => plain[bone[i]] };
 }
 /** Punkty w tym samym miejscu (szwy UV) dostają jeden wspólny numer. */
 function weldIds(pos: BufferAttribute | ArrayLike<number>, count: number) {
-  const get = (i: number) => (pos instanceof BufferAttribute ? [pos.getX(i), pos.getY(i), pos.getZ(i)] : [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]);
-  const at = new Map<string, number>(), id = new Int32Array(count);
-  for (let i = 0; i < count; i++) { const k = get(i).map((v) => Math.round(v * 2e4)).join(","); if (!at.has(k)) at.set(k, i); id[i] = at.get(k)!; }
+  const a = pos instanceof BufferAttribute ? pos.array : pos, at = new Map<number, number>(), id = new Int32Array(count);
+  // Trzy współrzędne po 17 bitów (do ±3 m) mieszczą się w jednej liczbie.
+  const q = (v: number) => Math.round(v * 2e4) + 65536;
+  for (let i = 0; i < count; i++) { const k = (q(a[i * 3]) * 131072 + q(a[i * 3 + 1])) * 131072 + q(a[i * 3 + 2]), first = at.get(k); if (first === undefined) at.set(k, i); id[i] = first ?? i; }
   return id;
 }
 
 /** Odchudza części ciała, ściągając punkty do osi kości. Pakiet ma sylwetki superbohaterów. */
 function slim(g: BufferGeometry, rig: Rig, amount: Record<string, number>) {
-  const pos = g.attributes.position, idx = g.attributes.skinIndex, w = g.attributes.skinWeight, p = new Vector3(), q = new Vector3(), d = new Vector3(), seg = new Vector3();
+  const pos = g.attributes.position, idx = g.attributes.skinIndex, w = g.attributes.skinWeight, p = new Vector3(), q = new Vector3(), d = new Vector3(), seg = new Vector3(), { plain, next } = chain(rig);
   for (let i = 0; i < pos.count; i++) {
     p.fromBufferAttribute(pos, i); d.set(0, 0, 0);
     for (let k = 0; k < 4; k++) {
-      const b = idx.getComponent(i, k), wt = w.getComponent(i, k), name = rig.names[b], f = amount[base(name)], next = NEXT[base(name)];
-      if (!wt || f == null || !next) continue;
-      const j = rig.find(next === "Head" || next.startsWith("spine") || next === "neck_01" ? next : next + side(name));
-      if (j < 0) continue;
+      const b = idx.getComponent(i, k), wt = w.getComponent(i, k), f = amount[plain[b]], j = next[b];
+      if (!wt || f == null || j < 0) continue;
       seg.subVectors(rig.at[j], rig.at[b]);
       const t = MathUtils.clamp(q.subVectors(p, rig.at[b]).dot(seg) / seg.lengthSq(), 0, 1);
       q.copy(rig.at[b]).addScaledVector(seg, t);
@@ -113,22 +114,27 @@ function shell(src: BufferGeometry, inside: (v: number) => boolean, thick: numbe
   for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) sum[id[i] * 3 + k] += n0[i * 3 + k];
   for (let i = 0; i < n; i++) { const r = id[i] * 3, l = Math.hypot(sum[r], sum[r + 1], sum[r + 2]) || 1; for (let k = 0; k < 3; k++) n0[i * 3 + k] = sum[r + k] / l; }
   p0.set(p);
-  const tri = keep.map((v) => id[map.get(v)!]), near = new Map<number, Set<number>>(), edges = new Map<string, number>();
+  const tri = keep.map((v) => id[map.get(v)!]), near = new Map<number, Set<number>>(), edges = new Map<number, number>();
   for (let i = 0; i < tri.length; i += 3) for (let k = 0; k < 3; k++) {
     const a = tri[i + k], b = tri[i + ((k + 1) % 3)];
     if (!near.has(a)) near.set(a, new Set()); if (!near.has(b)) near.set(b, new Set());
     near.get(a)!.add(b); near.get(b)!.add(a);
-    const e = a < b ? `${a},${b}` : `${b},${a}`; edges.set(e, (edges.get(e) ?? 0) + 1);
+    const e = a < b ? a * 1048576 + b : b * 1048576 + a; edges.set(e, (edges.get(e) ?? 0) + 1);
   }
   const roots = [...near.keys()], rim = new Set<number>();
-  for (const [e, c] of edges) if (c === 1) for (const v of e.split(",").map(Number)) rim.add(v);
+  for (const [e, c] of edges) if (c === 1) { rim.add(Math.floor(e / 1048576)); rim.add(e % 1048576); }
   // Punkty na brzegu wygładzamy tylko wzdłuż brzegu: obszycie robi się równe i nie cofa się w głąb.
-  const pull = new Map(roots.map((v) => [v, rim.has(v) ? [...near.get(v)!].filter((u) => rim.has(u)) : [...near.get(v)!]]));
+  const pull = roots.map((v) => Int32Array.from(rim.has(v) ? [...near.get(v)!].filter((u) => rim.has(u)) : near.get(v)!)), next = new Float64Array(roots.length * 3);
   // Wygładzanie Taubina (krok w przód i lekko w tył): mięśnie znikają, a ubranie się nie kurczy.
   for (let r = 0; r < rounds * 2; r++) {
-    const next = new Map<number, number[]>(), f = r % 2 ? -0.63 : 0.6;
-    for (const v of roots) { const l = pull.get(v)!; if (!l.length) continue; const s = [0, 0, 0]; for (const u of l) for (let k = 0; k < 3; k++) s[k] += p[u * 3 + k]; next.set(v, s.map((x, k) => p[v * 3 + k] + (x / l.length - p[v * 3 + k]) * f)); }
-    for (const [v, q] of next) p.set(q, v * 3);
+    const f = r % 2 ? -0.63 : 0.6;
+    for (let i = 0; i < roots.length; i++) {
+      const l = pull[i], v = roots[i] * 3; let x = 0, y = 0, z = 0;
+      for (let j = 0; j < l.length; j++) { const u = l[j] * 3; x += p[u]; y += p[u + 1]; z += p[u + 2]; }
+      const n = l.length || 1, g = l.length ? f : 0;
+      next[i * 3] = p[v] + (x / n - p[v]) * g; next[i * 3 + 1] = p[v + 1] + (y / n - p[v + 1]) * g; next[i * 3 + 2] = p[v + 2] + (z / n - p[v + 2]) * g;
+    }
+    for (let i = 0; i < roots.length; i++) { const v = roots[i] * 3; p[v] = next[i * 3]; p[v + 1] = next[i * 3 + 1]; p[v + 2] = next[i * 3 + 2]; }
   }
   // Brzeg: odległość w krokach od krawędzi, do ściągaczy i obszyć.
   const ring = new Map<number, number>(), queue: number[] = [];
@@ -248,12 +254,8 @@ function fabric(color: Color, pattern: Pattern, y: { waist: number; chest: numbe
 const SKIN: Record<FullLook["skin"], [number, number, number]> = {
   porcelain: [1.12, 1.1, 1.12], light: [1.03, 1, 0.98], warm: [0.92, 0.82, 0.72], olive: [0.8, 0.66, 0.5], brown: [1.12, 1.02, 0.95], dark: [0.68, 0.6, 0.58],
 };
-const dark = (s: FullLook["skin"]) => s === "brown" || s === "dark";
-/** Z którego pliku jest fryzura i dla jakiej głowy ją zrobiono. */
+/** Dla jakiej głowy zrobiono fryzurę. */
 const HAIR_FROM: Record<string, "f" | "m"> = { hair_long: "f", hair_buns: "f", hair_buzzedfemale: "f", hair_buzzed: "m", hair_simpleparted: "m", hair_beard: "m" };
-const STYLE: Record<FullLook["hairStyle"], string | null> = {
-  bald: null, buzz: "hair_buzzed", short: "hair_simpleparted", bob: "hair_long", long: "hair_long", ponytail: "hair_buzzedfemale", bun: "hair_buns", braids: "hair_buzzedfemale", afro: "hair_buzzed", headscarf: null,
-};
 const WAVES: Record<string, [number, number]> = { straight: [0, 0], wavy: [0.006, 34], curly: [0.011, 70] };
 function hairMaterial(src: MeshStandardMaterial, color: Color, texture: string, repeat?: [number, number]) {
   let map = src.map;
@@ -281,7 +283,6 @@ function strand(points: Vector3[], radius: (t: number) => number, around = 14, a
 }
 
 type Box = { min: Vector3; max: Vector3; c: Vector3; s: Vector3 };
-const headBoxes = new Map<string, Promise<Box>>();
 /** Rozmiar głowy w danym pliku: według niego dopasowujemy fryzury zrobione dla drugiej płci. */
 function headOf(g: BufferGeometry, rig: Rig): Box {
   const a = analyse(g, rig), h = rig.find("Head"), pos = g.attributes.position, min = new Vector3(9, 9, 9), max = new Vector3(-9, -9, -9), p = new Vector3();
@@ -289,10 +290,12 @@ function headOf(g: BufferGeometry, rig: Rig): Box {
   return { min, max, c: min.clone().add(max).multiplyScalar(0.5), s: max.clone().sub(min) };
 }
 const bodyMesh = (g: GLTF) => { let best: SkinnedMesh | null = null; g.scene.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh && (!best || (o as SkinnedMesh).geometry.attributes.position.count > best.geometry.attributes.position.count)) best = o as SkinnedMesh; }); return best! as SkinnedMesh; };
-const headBox = (sex: "f" | "m") => {
-  if (!headBoxes.has(sex)) headBoxes.set(sex, gltf(sex).then((g) => { const b = bodyMesh(g); return headOf(b.geometry, rigOf(b)); }));
-  return headBoxes.get(sex)!;
+/** Głowy z obu plików (wynik headOf: najmniejsze i największe x, y, z), żeby dla samej miary nie pobierać całego drugiego ciała. */
+const HEADS = {
+  f: [-0.0888824462890625, 1.5698699951171875, -0.1128997802734375, 0.0888824462890625, 1.7666473388671875, 0.1119232177734375],
+  m: [-0.09063720703125, 1.61993408203125, -0.10614013671875, 0.09063720703125, 1.8100738525390625, 0.11517333984375],
 };
+const headBox = (sex: "f" | "m"): Box => { const [a, b, c, d, e, f] = HEADS[sex], min = new Vector3(a, b, c), max = new Vector3(d, e, f); return { min, max, c: min.clone().add(max).multiplyScalar(0.5), s: max.clone().sub(min) }; };
 
 export class Human {
   group = new Group();
@@ -314,10 +317,12 @@ export class Human {
 
   /** Buduje postać na nowo. Gdy w międzyczasie przyjdzie nowsza zmiana, starsza się wycofuje. */
   async build({ look, gender, age, height, face }: Person): Promise<boolean> {
-    const turn = ++this.turn, sex = gender === "male" ? "m" : "f", tone = face?.kind ?? look.skin;
-    const hairFile = STYLE[look.hairStyle], beard = look.facialHair !== "none";
-    const [src, skinMap, hairSrc, beardSrc] = await Promise.all([gltf(sex), picture(`skin_${sex}_${dark(tone) ? "dark" : "light"}`), hairFile ? gltf(hairFile) : null, beard ? gltf("hair_beard") : null]);
-    const [hairBox, beardBox, ownBox] = await Promise.all([hairFile && HAIR_FROM[hairFile] !== sex ? headBox(HAIR_FROM[hairFile]) : null, beard && sex !== "m" ? headBox("m") : null, headBox(sex)]);
+    const turn = ++this.turn, { sex, skin: skinFile, hair: hairFile, beard } = parts(look, gender, face?.kind);
+    /** Oddaje przeglądarce chwilę między cięższymi krokami, żeby strona się nie zacinała. */
+    const breathe = async () => { await new Promise((r) => setTimeout(r)); return turn === this.turn; };
+    const [src, skinMap, hairSrc, beardSrc] = await Promise.all([gltf(sex), picture(skinFile), hairFile ? gltf(hairFile) : null, beard ? gltf("hair_beard") : null]);
+    const hairBox = hairFile && HAIR_FROM[hairFile] !== sex ? headBox(HAIR_FROM[hairFile]) : null, beardBox = beard && sex !== "m" ? headBox("m") : null, ownBody = bodyMesh(src), ownBox = headOf(ownBody.geometry, rigOf(ownBody));
+    if (ownBox.max.distanceTo(headBox(sex).max) > 1e-4) console.warn("Pliki postaci się zmieniły: popraw HEADS w toon.ts.");
     if (turn !== this.turn) return false;
 
     const garbage: { dispose(): void }[] = [], root = cloneRig(src.scene), inner = new Group();
@@ -334,6 +339,7 @@ export class Human {
       ? { upperarm: 0.68, lowerarm: 0.78, clavicle: 0.82, neck_01: 0.9, spine_03: young ? 0.86 : 0.93, spine_02: young ? 0.9 : 0.96, thigh: 0.86, calf: 0.86 }
       : { upperarm: 0.84, lowerarm: 0.9, neck_01: 0.92, clavicle: 0.92, thigh: young ? 0.9 : 0.97, calf: 0.95, spine_03: young ? 0.92 : 1 });
     if (sex === "f") flatten(g, at("spine_02").y - 0.02, at("spine_03").y + 0.1, young ? 0.85 : teen ? 0.65 : 0.4);
+    if (!await breathe()) return false;
     const eyeCentre = (s: number) => { const p = eyesSrc.geometry.attributes.position, c = new Vector3(); let n = 0; for (let i = 0; i < p.count; i++) if (p.getX(i) * s > 0) { c.x += p.getX(i); c.y += p.getY(i); c.z += p.getZ(i); n++; } return c.divideScalar(n); };
     const eyeL = eyeCentre(1), eyeR = eyeCentre(-1), eyeR0 = (() => { const p = eyesSrc.geometry.attributes.position; let r = 0; for (let i = 0; i < p.count; i++) if (p.getX(i) > 0) r = Math.max(r, Math.abs(p.getY(i) - eyeL.y)); return r; })();
     if (face) shapeFace(g, rig, face.shape, eyeL);
@@ -390,6 +396,8 @@ export class Human {
     g.morphTargetsRelative = true;
     g.morphAttributes.position = [new Float32BufferAttribute(shut, 3), new Float32BufferAttribute(smile, 3), new Float32BufferAttribute(sad, 3)];
 
+    if (!await breathe()) return false;
+
     // ---------- ubranie ----------
     const ys = { waist: at("pelvis").y + (sex === "m" ? 0.055 : 0.06), chest: at("spine_03").y, neck: at("neck_01").y, foot: 0 };
     let foot = 9; for (let i = 0; i < pos.count; i++) foot = Math.min(foot, pos.getY(i)); ys.foot = foot;
@@ -426,8 +434,10 @@ export class Human {
     } else {
       skinned(skirtGeometry(g, A, ys.waist - 0.03, at("calf_l").y + 0.07, body, rig), fabric(cloth.clone().multiplyScalar(0.8), "skirt", ys));
     }
+    if (!await breathe()) return false;
     const gt = shell(g, upper, top.thick, 45, 0, hiddenAt);
     if (gt) skinned(gt, fabric(outfit === "suit" ? cloth.clone().multiplyScalar(0.85) : cloth, top.pattern, ys, outfit === "suit" ? new Color("#9b2f3a") : undefined), 1);
+    if (!await breathe()) return false;
     const gs = shell(g, feet, 0.008, 5);
     if (gs) skinned(gs, fabric(new Color(outfit === "suit" ? "#3b2c26" : "#f3f3f5"), "shoes", ys, new Color(outfit === "suit" ? "#1d1714" : "#c9ccd4"), 0.2));
 
@@ -577,6 +587,10 @@ export class Human {
     for (const m of this.faces) { const i = m.morphTargetInfluences!; i[0] = closed; i[1] = Math.max(0, this.mood); i[2] = Math.max(0, -this.mood); }
   }
   private head?: Quaternion;
+  /** Porzuca budowanie, które jeszcze trwa. */
+  cancel() { this.turn++; }
+  /** Zaczyna od powitania, np. po ponownym wejściu na stronę. */
+  greet() { this.t = 0; }
   clear() { this.group.remove(this.inner); this.garbage.forEach((g) => g.dispose()); this.garbage = []; this.eyeballs = []; this.faces = []; }
   dispose() { this.turn++; this.clear(); this.bones = {}; }
 }

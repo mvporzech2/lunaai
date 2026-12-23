@@ -47,6 +47,9 @@ export function Waves() {
   );
 }
 
+/** Szare paski w miejscu treści, która zaraz się wczyta. */
+export const Waiting = ({ rows }: { rows: number }) => <div className="skeleton" role="status" aria-label="Wczytuję">{Array.from({ length: rows }, (_, i) => <span key={i} />)}</div>;
+
 export function Page({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
     <motion.main className={`page ${className}`} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10, transition: { duration: 0.16 } }}>

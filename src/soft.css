@@ -229,3 +229,9 @@ fieldset[data-group] { --t: var(--lagoon); --ts: var(--lagoon-soft); --ti: var(-
   .senses { padding: 1.4rem 1.1rem; } .calm-help a { flex: 1; justify-content: center; } .breath-end .calm-start { width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .shape-dot, .sky em { display: none; } }
+
+/* ---------- miejsce na treść, która się wczytuje ---------- */
+.skeleton { display: grid; gap: .7rem; margin-top: 1.4rem; animation: fade .4s .15s both; }
+.skeleton span { height: 68px; border-radius: 24px; background: var(--card); box-shadow: var(--shadow); animation: breathe 1.5s ease-in-out infinite; }
+.skeleton span:nth-child(2) { animation-delay: .15s; } .skeleton span:nth-child(3) { animation-delay: .3s; }
+@media (prefers-reduced-motion: reduce) { .skeleton span { animation: none; } }

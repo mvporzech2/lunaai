@@ -6,6 +6,7 @@ import { api, message } from "./api.ts";
 import { Choice, Modal, Page, useToast } from "./ui.tsx";
 import { forgetDraft } from "./Chat.tsx";
 import { forgetFaces } from "./faceStore.ts";
+import { forgetNotes } from "./notes.ts";
 import { LockSettings } from "./Lock.tsx";
 import { savedTheme, setTheme, type Theme } from "./theme.ts";
 import { isPushOn, needsInstall, pushOff, pushOn, pushReady } from "./push.ts";
@@ -68,7 +69,7 @@ export function ProfilePage({ me, setMe, logOut }: { me: Me; setMe: (m: Me | nul
     catch (e) { toast(message(e)); }
   };
   const remove = async () => {
-    try { await pushOff(); await api("DELETE", "/account"); void forgetFaces().catch(() => {}); forgetDraft(); location.hash = ""; setMe(null); } catch (e) { toast(message(e)); }
+    try { await pushOff(); await api("DELETE", "/account"); void forgetFaces().catch(() => {}); forgetDraft(); forgetNotes(); location.hash = ""; setMe(null); } catch (e) { toast(message(e)); }
   };
   return (
     <Page>

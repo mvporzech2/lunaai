@@ -9,6 +9,7 @@ import { Chat, forgetDraft, useChat, type Day } from "./Chat.tsx";
 import { DiaryPage } from "./Diary.tsx";
 import { isFreshTab, LockScreen, markOpen, PinReset, useAutoLock } from "./Lock.tsx";
 import { forgetFaces } from "./faceStore.ts";
+import { forgetNotes } from "./notes.ts";
 import { pushOff } from "./push.ts";
 import { InfoPage } from "./Info.tsx";
 import { HealthPage } from "./Health.tsx";
@@ -60,7 +61,7 @@ export function App() {
     catch (e) { if (e instanceof ApiError && e.status === 423) setLocked(true); else if (e instanceof ApiError && e.status === 401) setMe(null); else setError(message(e)); }
   }, []);
   useEffect(() => { void load(); }, [load]);
-  const lock = useCallback(() => setLocked(true), []);
+  const lock = useCallback(() => { forgetNotes(); setLocked(true); }, []);
   useAutoLock(!!me?.pin && !locked, lock);
   useEffect(() => {
     // Kliknięte powiadomienie przenosi do właściwej zakładki.
@@ -71,7 +72,7 @@ export function App() {
   }, [lock]);
   const logOut = async () => {
     try { await pushOff(); await api("POST", "/auth/logout"); } catch (e) { setError(message(e)); return; }
-    void forgetFaces().catch(() => {}); forgetDraft(); location.hash = ""; setMe(null); setLocked(false);
+    void forgetFaces().catch(() => {}); forgetDraft(); forgetNotes(); location.hash = ""; setMe(null); setLocked(false);
   };
 
   if (resetToken) return <ToastProvider><PinReset token={resetToken} onDone={() => { setResetToken(null); void load(); }} /></ToastProvider>;

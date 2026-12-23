@@ -1,25 +1,30 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Camera, ChevronDown, Palette, Pencil, Trash2 } from "lucide-react";
 import { CATEGORIES, RELATIONSHIPS, type Category, type Fact, type Me, type Person, type Summary } from "../shared/types.ts";
 import { api, message } from "./api.ts";
 import { Avatar, LookEditor } from "./Avatar.tsx";
 import { forgetFaces, loadFace, type FaceModel } from "./faceStore.ts";
-import { PhotoModel } from "./PhotoModel.tsx";
+import { fetchNotes, keptNotes } from "./notes.ts";
 import { ImportantDates } from "./Dates.tsx";
-import { Page, useToast } from "./ui.tsx";
+import { Page, useToast, Waiting } from "./ui.tsx";
 import { BackToMore } from "./More.tsx";
 import type { Look } from "../shared/look.ts";
 import { sure } from "./Ask.tsx";
+
+const PhotoModel = lazy(() => import("./PhotoModel.tsx").then((m) => ({ default: m.PhotoModel })));
 
 export function InfoPage({ me, setMe, version, mood, ask }: { me: Me; setMe: (m: Me) => void; version: number; mood: number | null; ask: (t: string) => void }) {
   const toast = useToast();
   const [styling, setStyling] = useState(false);
   const [face, setFace] = useState<FaceModel | null>(null), [shooting, setShooting] = useState(false);
   useEffect(() => { loadFace(me.email).then(setFace, () => {}); }, [me.email]);
-  const [data, setData] = useState<Summary>();
-  const load = useCallback(() => api<Summary>("GET", "/summary").then(setData, (e) => toast(message(e))), [toast]);
-  useEffect(() => { void load(); }, [load, version]);
+  // Znane notatki widać od razu, a świeże dociągają się w tle.
+  const [data, setData] = useState(() => keptNotes(me.email).summary);
+  const load = useCallback((shared = false) => fetchNotes(me.email, "summary", shared).then((d: Summary) => { setData(keptNotes(me.email).summary ?? d); setFailed(false); }, (e) => { setFailed(true); toast(message(e)); }), [me.email, toast]);
+  const [failed, setFailed] = useState(false), seen = useRef(version);
+  // Przy wejściu wystarczy pobieranie zaczęte w zakładce Inne; po nowej wiadomości potrzebne jest świeże.
+  useEffect(() => { void load(seen.current === version); seen.current = version; }, [load, version]);
   const act = async (fn: () => Promise<unknown>) => { try { await fn(); await load(); } catch (e) { toast(message(e)); } };
 
   const restyle = async (change: Look) => {
@@ -45,7 +50,7 @@ export function InfoPage({ me, setMe, version, mood, ask }: { me: Me; setMe: (m:
           <button className="secondary" onClick={() => setShooting(true)}><Camera size={17} /> {face ? "Nowe zdjęcie" : "Model ze zdjęcia"}</button>
         </div>
         {face && <button className="danger-link" onClick={async () => { if (await sure({ title: "Usunąć model ze zdjęcia?", text: "Wróci zwykła postać.", yes: "Usuń" })) void forgetFaces().then(() => setFace(null), (e) => toast(message(e))); }}><Trash2 size={15} /> Usuń model ze zdjęcia</button>}
-        {shooting && <PhotoModel me={me} onClose={() => setShooting(false)} onDone={(f, look) => { setFace(f); setShooting(false); void restyle(look); }} />}
+        {shooting && <Suspense><PhotoModel me={me} onClose={() => setShooting(false)} onDone={(f, look) => { setFace(f); setShooting(false); void restyle(look); }} /></Suspense>}
       </aside>
       <div className="info-main">
       <header className="about">
@@ -57,6 +62,7 @@ export function InfoPage({ me, setMe, version, mood, ask }: { me: Me; setMe: (m:
         </dl>
       </header>
 
+      {!data && (failed ? <div className="blank"><p>Nie udało się wczytać notatek.</p><button className="secondary" onClick={() => { setFailed(false); void load(); }}>Spróbuj ponownie</button></div> : <Waiting rows={3} />)}
       {data && !data.facts.length && !data.people.length && (
         <div className="blank"><h2>Tu pojawią się Twoje notatki</h2><p>Opowiedz mi o sobie albo o kimś bliskim. Najważniejsze rzeczy zapiszę tutaj.</p><a className="primary" href="#rozmowa">Zacznij rozmowę</a></div>
       )}
@@ -67,7 +73,7 @@ export function InfoPage({ me, setMe, version, mood, ask }: { me: Me; setMe: (m:
           <div className="people">{data.people.map((p, i) => <PersonCard key={p.id} person={p} index={i} act={act} />)}</div>
         </section>
       )}
-      {data && <ImportantDates people={data.people} version={version} ask={ask} />}
+      <ImportantDates who={me.email} people={data?.people ?? []} version={version} ask={ask} />
       {!!groups.length && (
         <section>
           <h2>O mnie</h2>

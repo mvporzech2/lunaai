@@ -1,30 +1,38 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { Cake, CalendarHeart, Gift, Plus, Trash2 } from "lucide-react";
 import { diffDays } from "../shared/cycle.ts";
 import { DATE_KINDS, dateTitle, daysIn, inDays, nextDate, type DateKind, type ImportantDate } from "../shared/life.ts";
 import type { Person } from "../shared/types.ts";
 import { api, message, today as localToday } from "./api.ts";
-import { Choice, Modal, useToast } from "./ui.tsx";
+import { fetchNotes, keepNotes, keptNotes } from "./notes.ts";
+import { Choice, Modal, useToast, Waiting } from "./ui.tsx";
 import { sure } from "./Ask.tsx";
 
 const MONTHS = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia"];
 
-export function ImportantDates({ people, version, ask }: { people: Person[]; version: number; ask: (text: string) => void }) {
+export function ImportantDates({ who, people, version, ask }: { who: string; people: Person[]; version: number; ask: (text: string) => void }) {
   const toast = useToast(), today = localToday();
-  const [dates, setDates] = useState<ImportantDate[]>([]);
+  const [dates, setDates] = useState(() => keptNotes(who).dates);
+  const change = (all: ImportantDate[]) => { keepNotes(who, "dates", all); setDates(all); };
   const [adding, setAdding] = useState(false);
-  useEffect(() => { api<ImportantDate[]>("GET", "/dates").then(setDates, (e) => toast(message(e))); }, [version, toast]);
-  const remove = async (id: string) => { try { setDates(await api<ImportantDate[]>("DELETE", `/dates/${id}`)); } catch (e) { toast(message(e)); } };
-  const soon = dates.map((d) => ({ d, n: diffDays(nextDate(d, today), today) })).sort((a, b) => a.n - b.n);
+  const seen = useRef(version);
+  useEffect(() => {
+    let on = true;
+    fetchNotes(who, "dates", seen.current === version).then((d) => { if (on) setDates(keptNotes(who).dates ?? d); }, (e) => { if (on) { setDates((now) => now ?? []); toast(message(e)); } });
+    seen.current = version;
+    return () => { on = false; };
+  }, [who, version, toast]);
+  const remove = async (id: string) => { try { change(await api<ImportantDate[]>("DELETE", `/dates/${id}`)); } catch (e) { toast(message(e)); } };
+  const soon = (dates ?? []).map((d) => ({ d, n: diffDays(nextDate(d, today), today) })).sort((a, b) => a.n - b.n);
   return (
     <section>
       <header className="title-row"><h2>Ważne daty</h2><button className="secondary" onClick={() => setAdding(true)}><Plus size={17} /> Dodaj</button></header>
-      {!dates.length ? <p className="muted">Napisz mi, kiedy ktoś bliski ma urodziny, albo dodaj datę tutaj. Przypomnę o niej wcześniej.</p> : (
+      {!dates ? <Waiting rows={1} /> : !dates.length ? <p className="muted">Napisz mi, kiedy ktoś bliski ma urodziny, albo dodaj datę tutaj. Przypomnę o niej wcześniej.</p> : (
         <ul className="dates">{soon.map(({ d, n }) => {
           const on = nextDate(d, today), turns = d.year ? Number(on.slice(0, 4)) - d.year : 0;
           return (
-            <motion.li key={d.id} layout="position" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} data-soon={n <= 7}>
+            <motion.li key={d.id} layout="position" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} data-soon={n <= 7}>
               <span className="date-icon">{d.kind === "birthday" ? <Cake size={20} /> : <CalendarHeart size={20} />}</span>
               <div><b>{dateTitle(d)}</b><span>{d.day} {MONTHS[d.month - 1]}, {inDays(n)}{turns > 0 && ` (${turns}.)`}</span></div>
               {!!d.who && d.kind !== "other" && <button className="icon" aria-label={`Pomysł na prezent: ${dateTitle(d)}`} title="Pomysł na prezent"
@@ -34,7 +42,7 @@ export function ImportantDates({ people, version, ask }: { people: Person[]; ver
           );
         })}</ul>
       )}
-      {adding && <AddDate people={people} onClose={() => setAdding(false)} onSaved={(all) => { setDates(all); setAdding(false); }} />}
+      {adding && <AddDate people={people} onClose={() => setAdding(false)} onSaved={(all) => { change(all); setAdding(false); }} />}
     </section>
   );
 }

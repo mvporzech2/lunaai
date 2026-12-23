@@ -14,6 +14,8 @@ if (AI_TRIAL) console.warn("Uwaga: to próbne API NVIDIA. Regulamin pozwala tylk
 const server = createServer(app);
 if (PROD) {
   const dist = resolve("dist");
+  // Pliki z /assets mają w nazwie skrót zawartości, więc przeglądarka może je trzymać na stałe.
+  app.use("/assets", express.static(resolve(dist, "assets"), { index: false, immutable: true, maxAge: "1y" }));
   app.use(express.static(dist, { index: false, maxAge: "1h" }));
   app.use((_req, res) => { res.sendFile(resolve(dist, "index.html")); });
 } else {

@@ -1,7 +1,7 @@
 # Postać 3D: skąd się bierze
 
 `build.mjs` robi z pakietu Quaternius „Universal Base Characters” lekkie pliki dla przeglądarki
-w `public/postac/`: dwa ciała (`f`, `m`), fryzury, brwi, brodę i tekstury `.webp`.
+w `src/postac/`: dwa ciała (`f`, `m`), fryzury, brwi, brodę i tekstury `.webp`.
 Ubrania, kucyk, warkocze, afro, chusta, okulary i mimika powstają w przeglądarce, w `src/toon.ts`.
 
 ## Źródła i licencje
@@ -15,7 +15,7 @@ Ubrania, kucyk, warkocze, afro, chusta, okulary i mimika powstają w przeglądar
 ```
 node tools/avatar/build.mjs "<rozpakowany folder Universal Base Characters[Standard]>" [folder z modułem sharp]
 ```
-Skrypt nadpisuje pliki w `public/postac/` (razem około 3 MB).
+Skrypt nadpisuje pliki w `src/postac/` (razem około 2 MB).
 
 ## Model ze zdjęcia
 Ze zdjęcia bierzemy tylko kolory (skóra, oczy, włosy, zarost) i kilka proporcji twarzy
