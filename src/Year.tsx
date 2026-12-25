@@ -9,7 +9,7 @@ import type { YearStory } from "../shared/year.ts";
 import type { ActId } from "./acts.ts";
 import { api, message } from "./api.ts";
 import { Pluska } from "./Pluska.tsx";
-import { Orb, useToast } from "./ui.tsx";
+import { Gen, useToast } from "./ui.tsx";
 
 const month = (n: number) => new Intl.DateTimeFormat("pl", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2027, n - 1, 1)));
 const many = (n: number, one: string, few: string, lots: string) => { const d = n % 10, h = n % 100; return n === 1 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : lots; };
@@ -36,7 +36,9 @@ const facts = (y: YearStory): [number, string][] => ([[y.days, `${days(y.days)} 
 async function pluskaPicture(svg: SVGSVGElement) {
   const css = getComputedStyle(svg), copy = svg.cloneNode(true) as SVGSVGElement;
   copy.setAttribute("xmlns", "http://www.w3.org/2000/svg"); copy.setAttribute("width", "620"); copy.setAttribute("height", "620");
-  const code = new XMLSerializer().serializeToString(copy).replace(/var\((--[\w-]+)\)/g, (_, v: string) => css.getPropertyValue(v).trim());
+  let code = new XMLSerializer().serializeToString(copy);
+  // Obrazek nie zna kolorów ze strony, więc wpisujemy je na stałe, od najgłębszych. Zapas po przecinku też bywa zmienną.
+  for (let i = 0; i < 4; i++) code = code.replace(/var\((--[\w-]+)(?:,\s*([^()]*))?\)/g, (_, v: string, spare = "") => css.getPropertyValue(v).trim() || spare);
   const img = new Image();
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(code)}`;
   await img.decode();
@@ -91,7 +93,7 @@ export function YearPage({ me }: { me: Me }) {
   return (
     <motion.main className="year" data-tone={end ? 0 : b?.tone ?? 0} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <a className="icon year-x" href="#inne" aria-label="Zamknij"><X size={22} /></a>
-      {bad ? <div className="year-board"><Pluska size={170} act="spi" /><h1>Jeszcze chwila</h1><p>{bad}</p></div> : !y ? <div className="year-board"><Orb size={80} active /></div> : <>
+      {bad ? <div className="year-board"><Pluska size={170} act="spi" /><h1>Jeszcze chwila</h1><p>{bad}</p></div> : !y ? <div className="year-board"><Gen size={96} /></div> : <>
         <div className="year-steps" aria-hidden="true">{[...list, null].map((_, i) => <i key={i} data-on={i <= at} />)}</div>
         <AnimatePresence mode="wait">
           {!end ? (

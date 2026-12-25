@@ -1,24 +1,18 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Camera, ChevronDown, Palette, Pencil, Trash2 } from "lucide-react";
+import { ChevronDown, Pencil, Trash2 } from "lucide-react";
 import { CATEGORIES, RELATIONSHIPS, type Category, type Fact, type Me, type Person, type Summary } from "../shared/types.ts";
 import { api, message } from "./api.ts";
-import { Avatar, LookEditor } from "./Avatar.tsx";
-import { forgetFaces, loadFace, type FaceModel } from "./faceStore.ts";
+import { PetCard, Studio } from "./Pet.tsx";
 import { fetchNotes, keptNotes } from "./notes.ts";
 import { ImportantDates } from "./Dates.tsx";
 import { Page, useToast, Waiting } from "./ui.tsx";
 import { BackToMore } from "./More.tsx";
-import type { Look } from "../shared/look.ts";
 import { sure } from "./Ask.tsx";
 
-const PhotoModel = lazy(() => import("./PhotoModel.tsx").then((m) => ({ default: m.PhotoModel })));
-
-export function InfoPage({ me, setMe, version, mood, ask }: { me: Me; setMe: (m: Me) => void; version: number; mood: number | null; ask: (t: string) => void }) {
+export function InfoPage({ me, setMe, version, ask }: { me: Me; setMe: (m: Me) => void; version: number; ask: (t: string) => void }) {
   const toast = useToast();
   const [styling, setStyling] = useState(false);
-  const [face, setFace] = useState<FaceModel | null>(null), [shooting, setShooting] = useState(false);
-  useEffect(() => { loadFace(me.email).then(setFace, () => {}); }, [me.email]);
   // Znane notatki widać od razu, a świeże dociągają się w tle.
   const [data, setData] = useState(() => keptNotes(me.email).summary);
   const load = useCallback((shared = false) => fetchNotes(me.email, "summary", shared).then((d: Summary) => { setData(keptNotes(me.email).summary ?? d); setFailed(false); }, (e) => { setFailed(true); toast(message(e)); }), [me.email, toast]);
@@ -27,32 +21,14 @@ export function InfoPage({ me, setMe, version, mood, ask }: { me: Me; setMe: (m:
   useEffect(() => { void load(seen.current === version); seen.current = version; }, [load, version]);
   const act = async (fn: () => Promise<unknown>) => { try { await fn(); await load(); } catch (e) { toast(message(e)); } };
 
-  const restyle = async (change: Look) => {
-    // Postać zmienia się od razu, a serwer dogania w tle.
-    setMe({ ...me, look: { ...me.look, ...change } });
-    try { await api("PATCH", "/look", change); } catch (e) { setMe(me); toast(message(e)); }
-  };
-
   const groups = data ? (Object.keys(CATEGORIES) as Category[]).map((c) => [c, data.facts.filter((f) => f.category === c)] as const).filter(([, f]) => f.length) : [];
   const years = me.age ?? 0;
   const unit = years === 1 ? "rok" : years % 10 >= 2 && years % 10 <= 4 && (years % 100 < 12 || years % 100 > 14) ? "lata" : "lat";
   return (
     <Page className="info">
       <BackToMore />
-      <aside className="look">
-        <Avatar look={me.look} gender={me.gender} height={me.height ?? 168} age={me.age ?? 25} mood={mood} model={face} />
-        <AnimatePresence initial={false}>
-          {styling && <motion.div className="look-panel" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}><LookEditor wardrobe look={me.look} gender={me.gender} onChange={(c) => void restyle(c)} /></motion.div>}
-        </AnimatePresence>
-        <p className="muted">Napisz Lunie, jak wyglądasz, np. „mam czarne włosy”, a postać się zmieni.</p>
-        <div className="set-actions">
-          <button className="secondary" aria-expanded={styling} onClick={() => setStyling(!styling)}><Palette size={17} /> {styling ? "Gotowe" : "Zmień wygląd"}</button>
-          <button className="secondary" onClick={() => setShooting(true)}><Camera size={17} /> {face ? "Nowe zdjęcie" : "Model ze zdjęcia"}</button>
-        </div>
-        {face && <button className="danger-link" onClick={async () => { if (await sure({ title: "Usunąć model ze zdjęcia?", text: "Wróci zwykła postać.", yes: "Usuń" })) void forgetFaces().then(() => setFace(null), (e) => toast(message(e))); }}><Trash2 size={15} /> Usuń model ze zdjęcia</button>}
-        {shooting && <Suspense><PhotoModel me={me} onClose={() => setShooting(false)} onDone={(f, look) => { setFace(f); setShooting(false); void restyle(look); }} /></Suspense>}
-      </aside>
-      <div className="info-main">
+      <PetCard me={me} setMe={setMe} styling={styling} onStyle={setStyling} />
+      {styling ? <div className="info-main"><Studio me={me} setMe={setMe} /></div> : <div className="info-main">
       <header className="about">
         <h1>{me.name}</h1>
         <dl>
@@ -86,7 +62,7 @@ export function InfoPage({ me, setMe, version, mood, ask }: { me: Me; setMe: (m:
           </div>
         </section>
       )}
-      </div>
+      </div>}
     </Page>
   );
 }

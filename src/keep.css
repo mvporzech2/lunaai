@@ -1,7 +1,7 @@
 /* Pluska w rozmowie, charakter, listy, ulubione, garderoba, pory roku, drużyny i Rok z Luną */
 
 /* ---------- Pluska przy rozmowie ---------- */
-.buddy { padding: 0; background: none; line-height: 0; cursor: pointer; border-radius: 40%; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.buddy { padding: 0; background: none; line-height: 0; cursor: pointer; border-radius: 40%; -webkit-tap-highlight-color: transparent; touch-action: none; }
 .pluska { overflow: visible; }
 .composer { position: relative; }
 .buddy.sitting { position: absolute; z-index: 2; right: 1.9rem; bottom: calc(100% - 17px); }
@@ -21,16 +21,6 @@
 
 /* ---------- listy ---------- */
 .lead { max-width: 56ch; margin-top: .35rem; }
-.page.letters > * { max-width: 760px; }
-.letter-paper { margin-top: 1.3rem !important; padding: 1.7rem clamp(1.1rem, 4vw, 2.2rem) 1.4rem; border-radius: 10px 30px 30px; background: #fffaf0; color: #3b2f4e; box-shadow: var(--shadow); display: grid; gap: 1rem; }
-.letter-paper > label { font: 600 1.25rem/1.2 var(--display); }
-.letter-paper textarea, .letter-paper textarea:focus { border: 0; border-radius: 0; box-shadow: none; outline: 0; color: inherit; resize: vertical; padding: 0; font-size: 1.08rem; line-height: 36px; min-height: 252px; background: repeating-linear-gradient(transparent 0 34.5px, #e5d6c0 34.5px 36px) local; }
-.letter-paper textarea::placeholder { color: #7d6f86; opacity: 1; }
-.letter-paper:focus-within { box-shadow: var(--shadow), 0 0 0 2.5px #c9a7e0; }
-.letter-paper fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: .6rem; } .letter-paper legend { font-weight: 650; padding: 0; margin-bottom: .6rem; }
-.letter-paper .themes button { background: #f2e7d8; color: #3b2f4e; } .letter-paper .themes button[aria-checked=true] { background: #6a4fc0; color: #fff; }
-.letter-paper input[type=date] { width: fit-content; background: #fff; color: #3b2f4e; color-scheme: light; }
-.letter-paper footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem; } .letter-paper footer small { color: #6b5c78; }
 .env { position: relative; display: block; flex: none; width: 92px; aspect-ratio: 1.45; perspective: 500px; --e: #c9b6f5; --e2: #b39cec; --e3: #a48ae6; }
 .env i { position: absolute; display: block; } .env-back { inset: 0; border-radius: 9%/13%; background: var(--e3); }
 .env-paper { z-index: 1; inset: 8% 9% 10%; border-radius: 4px; background: #fffaf0; transition: translate 1s .55s var(--soft); display: grid !important; align-content: start; gap: 9%; padding: 9% 10%; } .env-paper s { height: 4px; border-radius: 3px; background: #e0d0ba; } .env-paper s:last-child { width: 60%; }
@@ -42,20 +32,12 @@
 .env[data-glow=true] { filter: drop-shadow(0 0 14px #c9a7ffb3); animation: env-bob 2.6s ease-in-out infinite; } @keyframes env-bob { 50% { translate: 0 -5px; rotate: -1.5deg; } }
 .letter-ready { width: 100%; display: flex !important; align-items: center; gap: 1.2rem; text-align: left; margin-top: 1.2rem !important; padding: 1.1rem 1.4rem; border-radius: 28px; color: #fff; background: linear-gradient(110deg, #4b3690, #8f4590 60%, #b8443f); box-shadow: 0 18px 34px -22px #4b3690; }
 .letter-ready span:not(.env) { flex: 1; } .letter-ready b { display: block; font: 600 1.08rem/1.3 var(--display); } .letter-ready em { font-style: normal; font-weight: 650; background: #fff; color: #4b3690; border-radius: 99px; padding: .55rem 1.1rem; }
-.letter-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: .8rem; }
-.letter-list li { display: flex; align-items: center; gap: 1rem; min-width: 0; padding: .9rem 1rem; border-radius: 24px; background: var(--card); box-shadow: var(--shadow); } .letter-list .env { width: 68px; }
-.letter-list div { flex: 1; min-width: 0; } .letter-list b { display: block; font-weight: 650; } .letter-list small { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted); font-size: .88rem; }
 .letter-again { flex: 1; display: flex; align-items: center; gap: 1rem; text-align: left; background: none; padding: .35rem 0 0; min-width: 0; }
 .letter-open { display: grid; justify-items: center; gap: 1.1rem; padding: 5.6rem 0 .6rem; } .letter-open .env, .letter-fly .env { width: 230px; } .letter-open p { color: var(--muted); }
 .letter-text { white-space: pre-wrap; overflow-wrap: anywhere; background: #fffaf0; color: #3b2f4e; border-radius: 6px 20px 20px; padding: 1.4rem 1.3rem; font-size: 1.05rem; line-height: 1.7; transform-origin: 50% 100%; max-height: 62dvh; overflow-y: auto; }
 .letter-fly { position: fixed; inset: 0; z-index: 60; max-width: none !important; display: grid; place-content: center; justify-items: center; gap: 1.6rem; background: #1d1740d9; color: #fff; font: 600 1.15rem/1.3 var(--display); overflow: hidden; }
 
 /* ---------- ulubione ---------- */
-.page.favorites > * { max-width: 960px; }
-.fav-wall { columns: 2 340px; column-gap: 1rem; margin-top: 1.4rem !important; }
-.fav-wall li { break-inside: avoid; margin-bottom: 1rem; padding: 1.3rem 1.3rem .7rem; border-radius: 8px 28px 28px; background: var(--card); box-shadow: var(--shadow); }
-.fav-wall li[data-tone="1"] { background: color-mix(in srgb, var(--lagoon-soft) 55%, var(--card)); } .fav-wall li[data-tone="2"] { background: color-mix(in srgb, var(--sun-soft) 70%, var(--card)); } .fav-wall li[data-tone="3"] { background: color-mix(in srgb, var(--coral-soft) 45%, var(--card)); }
-.fav-wall footer { display: flex; align-items: center; margin: .6rem -.5rem 0 0; } .fav-wall footer small { flex: 1; color: var(--muted); }
 
 /* ---------- pory roku ---------- */
 .season-fx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; } .lagoon > .season-fx { z-index: -1; }
@@ -70,22 +52,8 @@
 @media (prefers-reduced-motion: reduce) { .season-fx i { display: none; } }
 
 /* ---------- garderoba ---------- */
-.ward-grid { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 1.6rem; align-items: start; margin-top: 1rem; }
-.ward-stage { position: sticky; top: 0; isolation: isolate; overflow: hidden; display: grid; justify-items: center; align-content: end; gap: .8rem; min-height: 460px; padding: 4rem 1rem 1.2rem; border-radius: 34px; text-align: center; color: #1d2a4b; background: linear-gradient(#cfe5fb, #f1f6ff 62%, #fff); }
-.ward-stage[data-season=wiosna] { background: linear-gradient(#ffe1ea, #fff6e9 60%, #cfeecb); } .ward-stage[data-season=lato] { background: linear-gradient(#a7e3f2, #e6f7ee 60%, #ffe6b3); } .ward-stage[data-season=jesien] { background: linear-gradient(#ffd9a8, #ffeeda 58%, #e8b184); }
-.ward-stage > :not(.season-fx) { position: relative; } .ward-stage > p { font-weight: 600; max-width: 26ch; }
 .ward-score { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; } .ward-score li { display: inline-flex; align-items: center; gap: .35rem; background: #ffffffc9; border-radius: 99px; padding: .35rem .8rem; font-size: .9rem; font-weight: 600; }
-.ward-shelf { min-width: 0; display: grid; gap: 1rem; } .ward-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: .75rem; }
-.ward-item { position: relative; display: grid; justify-items: center; align-content: start; gap: .25rem; padding: .9rem .6rem; min-height: 142px; border-radius: 24px; background: var(--card); box-shadow: var(--shadow); text-align: center; transition: box-shadow .3s; }
-.ward-item > svg, .ward-item > span:first-child { height: 66px; } .ward-item b { font-weight: 600; font-size: .95rem; line-height: 1.25; } .ward-item small { color: var(--muted); font-size: .82rem; line-height: 1.3; }
-.ward-item[aria-pressed=true] { box-shadow: inset 0 0 0 2.5px var(--lagoon); } .ward-item[data-open=false] > svg, .ward-item[data-open=false] > span:first-child { filter: grayscale(.4); opacity: .62; }
-.ward-item em { position: absolute; top: .6rem; right: .6rem; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--lagoon); color: #fff; } .ward-item em.shut { background: var(--mist); color: var(--muted); }
-.ward-item .mini-bar { width: 80%; margin-top: .2rem; }
-.skin-dot { width: 66px; border-radius: 50%; background: radial-gradient(circle at 50% 74%, var(--belly) 0 26%, transparent 27%), radial-gradient(circle at 36% 40%, var(--eye) 0 6%, transparent 7%), radial-gradient(circle at 64% 40%, var(--eye) 0 6%, transparent 7%), var(--head); box-shadow: inset 0 0 0 5px var(--gill); }
 .none-dot { width: 66px; border-radius: 50%; box-shadow: inset 0 0 0 3px var(--line); background: linear-gradient(45deg, transparent 47.500%, var(--line) 48% 52%, transparent 52.500%); }
-.cloth { color: var(--lagoon); filter: drop-shadow(0 3px 4px #1d2a4b2e); } .ward-item b::first-letter { text-transform: uppercase; }
-.cloth[data-cloth=stripes] { color: #c4453a; } .cloth[data-cloth=checks] { color: #4b8a4f; } .cloth[data-cloth=sweater] { color: #3f6fb0; } .cloth[data-cloth=stars] { color: #6a4fc0; } .cloth[data-cloth=wave] { color: #12778a; } .cloth[data-cloth=varsity] { color: #b56a12; }
-.look-options a.chip { text-decoration: none; }
 
 /* ---------- drużyny ---------- */
 .teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 1rem; }
@@ -104,7 +72,6 @@
 
 /* ---------- kafelki z Pluską ---------- */
 .tile-art { position: absolute; inset: 0; display: grid; justify-items: center; align-items: start; padding-top: .7rem; background: linear-gradient(150deg, #8fe0dc, #52a3c8 60%, #43357f); } .tile-art .pluska { height: 74%; width: auto; aspect-ratio: 1; }
-.tile[href="#listy"] .tile-art { background: linear-gradient(150deg, #ffe3b8, #f5a98c 55%, #a8487a); } .tile[href="#ulubione"] .tile-art { background: linear-gradient(150deg, #ffd6de, #f08aa0 55%, #96305f); } .tile[href="#rok"] .tile-art { background: linear-gradient(120deg, #43357f, #8a5fa8 45%, #e79aa0 78%, #ffc9a3); }
 .tile.full { grid-column: 1 / -1; }
 
 /* ---------- Rok z Luną ---------- */
@@ -120,20 +87,15 @@
 .year-card ul { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; } .year-card li { display: grid; background: #2a1f5c99; border-radius: 18px; padding: .5rem; font-size: .88rem; } .year-card li b { font: 700 1.5rem/1.2 var(--display); } .year-card li:last-child:nth-child(odd) { grid-column: span 2; }
 .year-go { position: relative; z-index: 4; display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
 
-@media (max-width: 1080px) { .ward-grid { grid-template-columns: minmax(0, 1fr); } .ward-stage { position: relative; min-height: 350px; } }
 @media (max-width: 760px) {
   .buddy.sitting { right: 1.1rem; } .buddy.sitting .pluska { width: 80px; height: 80px; } .thread[data-buddy=true] { padding-bottom: 4.9rem; }
-  .ward-items { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } .ward-stage .pluska { width: 190px; height: 190px; } .ward-stage { min-height: 320px; }
   .path-top .muted { display: none; } .letter-ready { flex-wrap: wrap; padding: 1rem; } .letter-ready .env { width: 74px; }
 }
 @media (max-height: 460px) { .buddy.sitting { display: none; } .thread[data-buddy=true] { padding-bottom: 1rem; } }
 .tile:has(.tile-art)::after { inset: 48% 0 0; background: linear-gradient(transparent, #1d1740cc 85%); }
 .tile:is(.wide, .full) .tile-art { z-index: 1; justify-items: end; align-items: center; padding: 0 9% 0 0; background: none; } .tile:is(.wide, .full) .tile-art .pluska { height: 80%; }
-.tile[href="#garderoba"] { background: linear-gradient(150deg, #8fe0dc, #52a3c8 60%, #43357f); } .tile[href="#rok"] { background: linear-gradient(120deg, #43357f, #8a5fa8 45%, #e79aa0 78%, #ffc9a3); }
 .tile:not(.wide, .full) .tile-art { padding-top: 0; } .tile:not(.wide, .full) .tile-art .pluska { height: 62%; }
 .page.learn > .exam-card { margin-top: 1rem; }
 .year-go .secondary { background: #fff; color: #1d2a4d; border-color: #fff; }
 .team ul { scrollbar-width: none; } .team ul::-webkit-scrollbar { display: none; }
-[data-theme=dark] .ward-stage { color: #eaf0ff; background: linear-gradient(#24365f, #2c3f68 60%, #3b4f78); } [data-theme=dark] .ward-stage[data-season=wiosna] { background: linear-gradient(#4a2f52, #3f3a5c 60%, #35574f); }
-[data-theme=dark] .ward-stage[data-season=lato] { background: linear-gradient(#1f4a63, #27565f 60%, #6a5a3c); } [data-theme=dark] .ward-stage[data-season=jesien] { background: linear-gradient(#5a3b35, #4b3540 58%, #6b4632); }
-[data-theme=dark] .ward-score li { background: #ffffff1f; color: #eaf0ff; }
+.tile[href="#rok"] { background: linear-gradient(120deg, #43357f, #8a5fa8 45%, #e79aa0 78%, #ffc9a3); }

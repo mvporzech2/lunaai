@@ -4,11 +4,10 @@ import type { Request, Response, Router } from "express";
 import { z } from "zod";
 import { collection, getUser, toMe, type User } from "./db.ts";
 import { isDate } from "../shared/cycle.ts";
-import { FAVORITES_MAX, LENGTHS, LETTER_MAX, letterDays, soundsDark, TEMPERS, type Favorite, type Length, type Letter, type Temper } from "../shared/keep.ts";
-import type { Look } from "../shared/look.ts";
-import { cleanWear, isOpen, outfitNeed, seasonOf, type Progress } from "../shared/wardrobe.ts";
+import { FAVORITES_MAX, LENGTHS, LETTER_MAX, letterDays, PAPER_IDS, soundsDark, type Paper, TEMPERS, type Favorite, type Length, type Letter, type Temper } from "../shared/keep.ts";
+import { BOND_DAILY, cleanWear, PET_NAME_MAX, seasonOf, type Progress } from "../shared/wardrobe.ts";
 
-type LetterDoc = { _id: string; user_id: string; text: string; written: string; open_on: string; opened: boolean };
+type LetterDoc = { _id: string; user_id: string; text: string; written: string; open_on: string; opened: boolean; paper?: Paper };
 type FavoriteDoc = { _id: string; user_id: string; message_id: string; conversation_id: string; text: string; saved_at: Date };
 type MessageDoc = { _id: string; user_id: string; conversation_id: string; role: string; content: string };
 const letters = () => collection<LetterDoc>("letters"), favorites = () => collection<FavoriteDoc>("favorites"), users = () => collection<User>("users");
@@ -17,7 +16,7 @@ const LETTERS_WAITING = 50;
 
 export async function listLetters(uid: string, today: string): Promise<Letter[]> {
   const list = await letters().find({ user_id: uid }).sort({ open_on: 1, _id: 1 }).toArray();
-  return list.map((l) => ({ id: l._id, written: l.written, openOn: l.open_on, opened: l.opened, ready: l.open_on <= today, text: l.opened ? l.text : null }));
+  return list.map((l) => ({ id: l._id, written: l.written, openOn: l.open_on, opened: l.opened, ready: l.open_on <= today, text: l.opened ? l.text : null, paper: l.paper ?? "lawenda" }));
 }
 /** Listy, które dziś można otworzyć po raz pierwszy. */
 export const lettersReady = async (uid: string, today: string) => (await letters().find({ user_id: uid, opened: false, open_on: { $lte: today } }).sort({ open_on: 1 }).limit(3).toArray()).map((l) => ({ id: l._id, written: l.written, openOn: l.open_on }));
@@ -31,18 +30,24 @@ export async function progressOf(uid: string): Promise<Progress> {
     collection<{ user_id: string; days: string[] }>("goals").find({ user_id: uid }, { projection: { days: 1 } }).toArray(),
     letters().countDocuments({ user_id: uid }), collection<{ user_id: string }>("team_members").countDocuments({ user_id: uid }),
   ]);
-  const now = { drops: learn?.xp ?? 0, goals: goals.reduce((n, g) => n + g.days.length, 0), letters: wrote, team };
+  const now = { bond: 0, drops: learn?.xp ?? 0, goals: goals.reduce((n, g) => n + g.days.length, 0), letters: wrote, team };
   // Usunięty cel, otwarty i skasowany list albo zakończony kurs nie odbierają zdobytych rzeczy.
-  const u = await users().findOneAndUpdate({ _id: uid }, { $max: { "earned.goals": now.goals, "earned.letters": now.letters, "earned.team": now.team } }, { returnDocument: "after", projection: { earned: 1 } });
-  return { ...now, ...u?.earned };
+  const u = await users().findOneAndUpdate({ _id: uid }, { $max: { "earned.goals": now.goals, "earned.letters": now.letters, "earned.team": now.team } }, { returnDocument: "after", projection: { earned: 1, bond: 1 } });
+  return { ...now, ...u?.earned, bond: u?.bond?.n ?? 0 };
 }
-/** Czy w zmianie wyglądu jest ubranie, którego ta osoba jeszcze nie odblokowała. */
-export async function lockedOutfit(uid: string, look: Look, today: string) {
-  const need = look.outfit && outfitNeed(look.outfit);
-  return !!need && !isOpen(need, await progressOf(uid), seasonOf(today));
+/** Litery, spacje i myślniki. Imię trafia do danych dla modelu, więc nie może udawać polecenia ani znacznika. */
+export const PetName = z.string().trim().min(1, "Wpisz imię.").max(PET_NAME_MAX, `Imię może mieć najwyżej ${PET_NAME_MAX} znaków.`).regex(/^[\p{L}\d][\p{L}\d '’-]*$/u, "W imieniu mieszczą się litery, cyfry, spacje i myślniki.");
+/** Dolicza serduszko, najwyżej BOND_DAILY dziennie. Warunek jest w zapisie, więc szybkie klikanie niczego nie zawyża. */
+async function addHeart(uid: string, day: string) {
+  const u = await users().findOneAndUpdate({ _id: uid }, [{ $set: { bond: {
+    n: { $add: [{ $ifNull: ["$bond.n", 0] }, { $cond: [{ $and: [{ $eq: ["$bond.day", day] }, { $gte: ["$bond.today", BOND_DAILY] }] }, 0, 1] }] },
+    today: { $cond: [{ $eq: ["$bond.day", day] }, { $min: [BOND_DAILY, { $add: ["$bond.today", 1] }] }, 1] }, day,
+  } } }], { returnDocument: "before", projection: { bond: 1 } });
+  const was = u?.bond, full = was?.day === day && was.today >= BOND_DAILY;
+  return { bond: (was?.n ?? 0) + (full ? 0 : 1), today: full ? BOND_DAILY : (was?.day === day ? was.today : 0) + 1, gained: !full };
 }
 
-const LetterBody = z.object({ text: z.string().trim().min(1, "Napisz coś do siebie.").max(LETTER_MAX, "Ten list jest za długi."), openOn: z.string().refine(isDate, "Wybierz datę.") });
+const LetterBody = z.object({ text: z.string().trim().min(1, "Napisz coś do siebie.").max(LETTER_MAX, "Ten list jest za długi."), openOn: z.string().refine(isDate, "Wybierz datę."), paper: z.enum(PAPER_IDS).default("lawenda") });
 const StyleBody = z.object({ temper: z.enum(Object.keys(TEMPERS) as Temper[]), length: z.enum(Object.keys(LENGTHS) as Length[]), buddy: z.boolean() });
 export function keepRoutes(r: Router, today: (req: Request) => string) {
   const bad = (res: Response, error: string, status = 400) => { res.status(status).json({ error }); };
@@ -52,7 +57,7 @@ export function keepRoutes(r: Router, today: (req: Request) => string) {
     if (!p.success) return bad(res, p.error.issues[0].message);
     if (p.data.openOn < span.from || p.data.openOn > span.to) return bad(res, "List można otworzyć najwcześniej jutro, a najpóźniej za 10 lat.");
     if (await letters().countDocuments({ user_id: uid, opened: false }) >= LETTERS_WAITING) return bad(res, `Czeka już ${LETTERS_WAITING} listów. Otwórz albo usuń któryś z nich.`);
-    await letters().insertOne({ _id: newId(), user_id: uid, text: p.data.text, written: day, open_on: p.data.openOn, opened: false });
+    await letters().insertOne({ _id: newId(), user_id: uid, text: p.data.text, written: day, open_on: p.data.openOn, opened: false, paper: p.data.paper });
     res.json({ letters: await listLetters(uid, day), support: soundsDark(p.data.text) });
   });
   r.post("/letters/:id/open", async (req, res) => {
@@ -84,6 +89,13 @@ export function keepRoutes(r: Router, today: (req: Request) => string) {
     await users().updateOne({ _id: uid }, { $set: { wear: cleanWear(req.body, await progressOf(uid), seasonOf(today(req))) } });
     res.json(toMe(await getUser(uid)));
   });
+  r.put("/pet", async (req, res) => {
+    const p = PetName.safeParse(req.body?.name);
+    if (!p.success) return bad(res, p.error.issues[0].message);
+    await users().updateOne({ _id: req.user._id }, { $set: { pet_name: p.data } });
+    res.json(toMe(await getUser(req.user._id)));
+  });
+  r.post("/pet/heart", async (req, res) => { res.json(await addHeart(req.user._id, today(req))); });
   r.put("/style", async (req, res) => {
     const p = StyleBody.safeParse(req.body);
     if (!p.success) return bad(res, "Nieprawidłowe ustawienie.");

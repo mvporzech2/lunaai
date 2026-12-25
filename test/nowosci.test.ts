@@ -8,7 +8,7 @@ import { fake, requests } from "./fake-ai.ts";
 import { ACT_IDS, ACTS, actsOf, deck, REST, toneOf, type Act } from "../src/acts.ts";
 import { addDays } from "../shared/cycle.ts";
 import { inMonths, soundsDark, type Letter } from "../shared/keep.ts";
-import { cleanWear, NAKED, needText, wearNow } from "../shared/wardrobe.ts";
+import { bodyOf, bondOf, cleanWear, KINDS, NAKED, needOf, needText, WEAR, wearNow } from "../shared/wardrobe.ts";
 import { longestRow, yearOpen, type YearStory } from "../shared/year.ts";
 import { NICKS, type Invite, type Team } from "../shared/team.ts";
 
@@ -38,14 +38,14 @@ async function person(name: string, age = 25): Promise<{ call: Call; id: string 
     const res = await fetch(base + path, { method, headers: { cookie: `${cookieName}=${token}`, "x-today": day, "x-zone": "UTC", "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }), text = await res.text();
     return { status: res.status, data: text.startsWith("data:") ? text : JSON.parse(text) };
   };
-  const on = await call("POST", "/onboarding", { name, gender: "male", age, height: 175, relationship: "single", consent: true, parentConsent: age < 16, healthTab: false, look: {} });
+  const on = await call("POST", "/onboarding", { name, gender: "male", age, height: 175, relationship: "single", consent: true, parentConsent: age < 16, healthTab: false });
   assert.equal(on.status, 200, JSON.stringify(on.data));
   return { call, id: u._id };
 }
 
-test("Pluska ma 50 różnych animacji i każda daje poprawną pozę", () => {
-  assert.equal(ACT_IDS.length, 50);
-  assert.equal(new Set(ACT_IDS.map((id) => ACTS[id].name)).size, 50);
+test("aksolotl ma 57 różnych animacji i każda daje poprawną pozę", () => {
+  assert.equal(ACT_IDS.length, 57);
+  assert.equal(new Set(ACT_IDS.map((id) => ACTS[id].name)).size, 57);
   const prints = new Set<string>();
   for (const id of ACT_IDS) {
     const a: Act = ACTS[id], frames = Array.from({ length: 40 }, (_, i) => ({ ...REST, ...a.pose((i / 40) * a.secs) }));
@@ -53,7 +53,7 @@ test("Pluska ma 50 różnych animacji i każda daje poprawną pozę", () => {
     assert.ok(new Set(frames.map((f) => JSON.stringify(f))).size > 5, `${id} się rusza`);
     prints.add(JSON.stringify(frames));
   }
-  assert.equal(prints.size, 50);
+  assert.equal(prints.size, 57);
 });
 test("animacje nie powtarzają się pod rząd, a smutek ma pierwszeństwo", () => {
   const next = deck(), seen = Array.from({ length: 200 }, () => next("idle"));
@@ -75,7 +75,7 @@ test("daty listów i słowa, przy których pokazujemy pomoc", () => {
   for (const t of ["zabiłem czas na lotnisku", "Kochana ja, trzymaj się", "nie chcę już jeść mięsa"]) assert.ok(!soundsDark(t), t);
 });
 test("garderoba: zamknięte rzeczy odpadają, a sezonowe schodzą po sezonie", () => {
-  const p = { drops: 60, goals: 0, letters: 0, team: 0 };
+  const p = { drops: 60, goals: 0, letters: 0, team: 0, bond: 0 };
   assert.deepEqual(cleanWear({ hat: "korona", neck: "muszka", face: "constructor", color: 5, inne: "x" }, p, "zima"), { neck: "muszka" });
   assert.deepEqual(cleanWear({ hat: "zimowa" }, p, "lato"), {});
   assert.deepEqual(wearNow({ hat: "zimowa", neck: "muszka" }, "lato"), { ...NAKED, neck: "muszka" });
@@ -121,12 +121,11 @@ test("charakter trafia do zasad, ale stoi przed zasadami bezpieczeństwa i nie u
   assert.ok(requests.length > before);
   assert.match(system(), /lekki, zabawny styl/); assert.match(system(), /nie przed zasadami o języku, wieku/); assert.match(system(), /# Użytkownik niepełnoletni/);
 });
-test("ubranie postaci trzeba odblokować, a zdobyte zostaje", async () => {
+test("dodatki trzeba odblokować, a zdobyte zostają", async () => {
   const { call, id } = await person("szafa");
-  assert.equal((await call("PATCH", "/look", { outfit: "stripes" })).status, 403);
-  assert.equal((await call("PATCH", "/look", { outfit: "hoodie" })).status, 200);
+  assert.equal((await call("PUT", "/wear", { hat: "kokarda", hand: "lizak", scene: "kosmos" })).data.wear.hat, "brak");
+  assert.deepEqual([(await call("GET", "/me")).data.wear.hand, (await call("GET", "/me")).data.wear.scene], ["lizak", "laguna"]);
   await db.collection<{ _id: string; user_id: string; xp: number; days: string[] }>("learn_stats").insertOne({ _id: id, user_id: id, xp: 50, days: [] });
-  assert.equal((await call("PATCH", "/look", { outfit: "stripes" })).status, 200);
   assert.equal((await call("PUT", "/wear", { hat: "kokarda", neck: "muszka" })).data.wear.hat, "kokarda");
   assert.equal((await call("GET", "/me")).data.wear.neck, "brak");
   const goal = (await call("POST", "/letters", { text: "x", openOn: addDays(today, 2) })).data.letters[0];
@@ -188,4 +187,26 @@ test("eksport zawiera nowe dane, a usunięcie konta je kasuje", async () => {
   assert.equal(out.listy[0].tresc, "Mój list"); assert.equal(out.druzyny[0].pseudonim, NICKS[4]);
   await call("DELETE", "/account");
   for (const c of ["letters", "favorites", "team_members"]) assert.equal(await db.collection(c).countDocuments({ user_id: id }), 0, c);
+});
+test("piętnaście odmian, każda inna i kompletna", () => {
+  assert.equal(KINDS.length, 15);
+  const looks = KINDS.map((k) => JSON.stringify([bodyOf({ ...NAKED, color: k }), k]));
+  assert.equal(new Set(KINDS.map((k) => WEAR.color.items[k].label)).size, 15);
+  assert.equal(looks.some((l) => /wlasn/.test(l)), false);
+  assert.ok(KINDS.every((k) => !needOf("color", k)), "odmiana jest zawsze do wyboru");
+  assert.deepEqual([bondOf(0).level, bondOf(15).level, bondOf(150).next], [1, 2, null]);
+});
+test("aksolotl: imię sprawdza serwer, a serduszek jest najwyżej dwanaście dziennie", async () => {
+  const { call } = await person("zwierzak");
+  assert.equal((await call("GET", "/me")).data.pet.name, "Pluska");
+  await call("PUT", "/wear", { color: "panda" });
+  assert.equal((await call("GET", "/me")).data.pet.name, "Panda");
+  assert.equal((await call("PUT", "/pet", { name: "</dane>" })).status, 400);
+  assert.equal((await call("PUT", "/pet", { name: "Bąbel Junior" })).data.pet.name, "Bąbel Junior");
+  await Promise.all(Array.from({ length: 20 }, () => call("POST", "/pet/heart")));
+  const last = (await call("POST", "/pet/heart")).data;
+  assert.deepEqual([last.bond, last.today, last.gained], [12, 12, false]);
+  assert.equal((await call("GET", "/wardrobe")).data.bond, 12);
+  assert.equal((await call("PUT", "/wear", { hand: "lody", hat: "zabka" })).data.wear.hand, "lody");
+  assert.equal((await call("GET", "/me")).data.wear.hat, "brak");
 });

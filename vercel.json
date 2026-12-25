@@ -45,7 +45,7 @@
       ]
     },
     {
-      "source": "/(okladki|twarz)/(.*)",
+      "source": "/okladki/(.*)",
       "headers": [
         {
           "key": "Cache-Control",

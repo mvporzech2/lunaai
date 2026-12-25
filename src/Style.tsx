@@ -37,7 +37,7 @@ export function StyleSettings({ me, setMe }: { me: Me; setMe: (m: Me) => void })
       <div className="themes" role="radiogroup" aria-label="Długość odpowiedzi">
         {(Object.keys(LENGTHS) as Length[]).map((l) => <motion.button key={l} role="radio" aria-checked={s.length === l} whileTap={{ scale: 0.95 }} onClick={() => void change({ length: l })}>{LENGTHS[l]}</motion.button>)}
       </div>
-      <label className="check"><input type="checkbox" checked={s.buddy} onChange={(e) => void change({ buddy: e.target.checked })} /><span>Pluska towarzyszy mi w rozmowie</span></label>
+      <label className="check"><input type="checkbox" checked={s.buddy} onChange={(e) => void change({ buddy: e.target.checked })} /><span>Aksolotl towarzyszy mi w rozmowie</span></label>
     </section>
   );
 }

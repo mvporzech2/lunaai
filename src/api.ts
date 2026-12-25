@@ -1,4 +1,5 @@
 import type { ChatAction, SupportKind } from "../shared/types.ts";
+import type { Mode } from "../shared/modes.ts";
 
 export class ApiError extends Error {
   status: number;
@@ -34,8 +35,9 @@ export type ChatEvent =
   | { type: "start"; data: { conversationId: string; photo?: string } } | { type: "text" | "fix"; data: string } | { type: "action"; data: ChatAction }
   | { type: "support"; data: SupportKind } | { type: "done"; /** Numer zapisanej odpowiedzi. */ data: string | null } | { type: "error"; data: string };
 
-export async function streamChat(conversationId: string | null, text: string, photo: string | null, signal: AbortSignal, on: (e: ChatEvent) => void) {
-  const res = await request("POST", "/chat", { conversationId, text, ...(photo && { photo }) }, signal);
+export type SendExtra = { photo?: string; mode?: Mode; /** Zdjęcie zadania. */ task?: boolean; voice?: boolean };
+export async function streamChat(conversationId: string | null, text: string, extra: SendExtra, signal: AbortSignal, on: (e: ChatEvent) => void) {
+  const res = await request("POST", "/chat", { conversationId, text, ...extra }, signal);
   const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "", finished = false;
   for (;;) {

@@ -3,6 +3,7 @@
 
 /** Pary „błędnie → dobrze”. Tylko takie, które są błędem w każdym zdaniu, bo kod podmienia je bez pytania modelu. */
 const FIXES: Record<string, string> = {
+  "titration": "miareczkowanie",
   "wogóle": "w ogóle", "wogle": "w ogóle", "narazie": "na razie", "napewno": "na pewno", "poprostu": "po prostu",
   "odrazu": "od razu", "conajmniej": "co najmniej", "przedewszystkim": "przede wszystkim", "przedemną": "przede mną",
   "spowrotem": "z powrotem", "z pod": "spod", "z poza": "spoza", "z za": "zza", "wkońcu": "w końcu", "wzamian": "w zamian", "naogół": "na ogół",

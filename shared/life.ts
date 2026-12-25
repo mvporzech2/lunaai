@@ -1,5 +1,6 @@
 // Nastrój, ważne daty, plany i podsumowania tygodnia. Wspólne dla serwera i przeglądarki.
 import { addDays, diffDays } from "./cycle.ts";
+import { planCards, type Plan, type TaskCard } from "./plans.ts";
 
 export const MOODS = ["Fatalnie", "Słabo", "Tak sobie", "Dobrze", "Świetnie"] as const;
 export const FACTORS = {
@@ -24,7 +25,8 @@ export type Card =
   | { kind: "period"; id: string; text: string }
   /** day: kiedy karta pojawia się pierwszy raz. Powiadomienie wysyłamy tylko tego dnia. */
   | { kind: "letter"; id: string; text: string; day: string }
-  | { kind: "year"; id: string; text: string; day: string };
+  | { kind: "year"; id: string; text: string; day: string }
+  | TaskCard;
 /** year: rok, którego podsumowanie można dziś obejrzeć. */
 export type Today = { mood: Mood | null; cards: Card[]; year?: number | null };
 
@@ -56,10 +58,11 @@ export function moodEffects(moods: Mood[]): FactorEffect[] {
 export const moodAverage = (moods: Mood[]) => (moods.length ? moods.reduce((a, m) => a + m.score, 0) / moods.length : null);
 
 /** Co Luna ma dziś do powiedzenia. Z tej samej listy powstają karty w rozmowie i powiadomienia. */
-export function todayCards(p: { today: string; followUps: FollowUp[]; dates: ImportantDate[]; periodIn: number | null; letters?: { id: string; written: string; openOn: string }[]; year?: number | null }): Card[] {
+export function todayCards(p: { today: string; followUps: FollowUp[]; dates: ImportantDate[]; periodIn: number | null; letters?: { id: string; written: string; openOn: string }[]; year?: number | null; plans?: Plan[] }): Card[] {
   const { today } = p, cards: Card[] = [];
   if (p.year && today.slice(5) >= "12-20" && today.slice(5) <= "12-26") cards.push({ kind: "year", id: "year", text: `Twój rok ${p.year} z Luną jest gotowy`, day: `${today.slice(0, 4)}-12-20` });
   for (const l of p.letters ?? []) cards.push({ kind: "letter", id: l.id, text: `Czeka na Ciebie list z ${new Intl.DateTimeFormat("pl", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(l.written))}`, day: l.openOn });
+  cards.push(...planCards(p.plans ?? [], today));
   for (const f of p.followUps) {
     const since = diffDays(today, f.date);
     if (f.kind === "plan" && (since === 0 || since === -1)) cards.push({ kind: "plan", id: f.id, text: `${since ? "Jutro" : "Dzisiaj"}: ${f.title}. Trzymam kciuki!` });

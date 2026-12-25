@@ -33,7 +33,7 @@ async function login() {
     return { status: res.status, data: text.startsWith("data:") ? text : JSON.parse(text) };
   };
 }
-const profile = { name: "Ala", gender: "female", age: 25, height: 165, relationship: "single", consent: true, parentConsent: false, healthTab: true, look: {} };
+const profile = { name: "Ala", gender: "female", age: 25, height: 165, relationship: "single", consent: true, parentConsent: false, healthTab: true };
 
 test("najbliższa data, także 29 lutego i przełom roku", () => {
   assert.equal(nextDate({ month: 1, day: 3 }, "2026-12-20"), "2027-01-03");
@@ -95,6 +95,8 @@ test("PIN zamyka API, zgadywanie ma limit, a druga sesja też jest zamknięta", 
   await call("PUT", "/lock/pin", { pin: "4821" });
   assert.equal((await call("GET", "/me")).data.pin, true);
   await call("POST", "/lock");
+  // Ekran blokady pokazuje tyle pól, ile cyfr ma PIN.
+  assert.equal((await call("GET", "/lock")).data.size, 4);
   for (const path of ["/me", "/summary", "/export", "/moods"]) assert.equal((await call("GET", path)).status, 423, path);
   for (const [m, p] of [["DELETE", "/lock/pin"], ["PUT", "/lock/pin"], ["POST", "/lock/passkey/new"], ["DELETE", "/account"]]) assert.equal((await call(m, p, { pin: "0000" })).status, 423, p);
   assert.equal((await (await login())("GET", "/me")).status, 423);

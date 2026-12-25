@@ -7,7 +7,7 @@ import { NAKED, type FullWear } from "../shared/wardrobe.ts";
 import { api, message } from "./api.ts";
 import { sure } from "./Ask.tsx";
 import { Pluska } from "./Pluska.tsx";
-import { Modal, Orb, useToast } from "./ui.tsx";
+import { Gen, Modal, useToast } from "./ui.tsx";
 
 const KEY = "luna-razem";
 /** Kod z linku czeka w karcie, aż ktoś się zaloguje i odblokuje Lunę. */
@@ -36,7 +36,7 @@ function NickPicker({ free, nick, setNick }: { free: readonly string[]; nick: st
     <fieldset className="nicks"><legend>Wybierz pseudonim</legend>
       <div role="radiogroup" aria-label="Pseudonim">{shown.map((n) => <motion.button type="button" key={n} role="radio" aria-checked={nick === n} whileTap={{ scale: 0.94 }} onClick={() => setNick(n)}>{n}</motion.button>)}</div>
       {free.length > 6 && <button type="button" className="quiet" onClick={() => { setShown(some(free)); setNick(""); }}><Dices size={17} /> Pokaż inne</button>}
-      <small className="muted">Znajomi zobaczą tylko pseudonim, kolor Pluski, krople i liczbę lekcji. Nie zobaczą Twojego imienia, maila ani wieku.</small>
+      <small className="muted">Znajomi zobaczą tylko pseudonim, odmianę aksolotla, krople i liczbę lekcji. Nie zobaczą Twojego imienia, maila ani wieku.</small>
     </fieldset>
   );
 }
@@ -73,7 +73,7 @@ export function JoinBox({ code, onClose, onJoined }: { code: string; onClose: ()
   return (
     <Modal title="Zaproszenie do nauki" onClose={onClose}>
       {bad ? <><div className="team-hug"><Pluska size={110} mood="sad" /></div><p>{bad}</p><button className="secondary" onClick={onClose}>Zamknij</button></>
-        : !inv ? <div className="center-in"><Orb size={56} active /></div>
+        : !inv ? <div className="center-in"><Gen size={72} /></div>
         : inv.member ? <><div className="team-hug"><Pluska size={110} mood="proud" /></div><p>Należysz już do tej drużyny. Kurs „{inv.title}” czeka w Nauce.</p><button className="primary big" onClick={onClose}>Do nauki</button></>
         : inv.people >= TEAM_MAX ? <><div className="team-hug"><Pluska size={110} mood="sad" /></div><p>W tej drużynie jest już komplet, czyli {TEAM_MAX} osób.</p><button className="secondary" onClick={onClose}>Zamknij</button></>
         : <>

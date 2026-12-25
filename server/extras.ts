@@ -1,4 +1,5 @@
 // Cele, zdjęcia w rozmowie, pomoc w pisaniu, wyszukiwarka i oś czasu.
+import { readable } from "../shared/blocks.ts";
 import { Binary, ObjectId } from "mongodb";
 import type { Request, Response, Router } from "express";
 import { z } from "zod";
@@ -88,10 +89,13 @@ async function search(uid: string, q: string): Promise<SearchHit[]> {
   const pattern = new RegExp(loose(q), "i");
   const [list, talks] = await Promise.all([collection<MessageDoc>("messages").find({ user_id: uid, content: pattern }).sort({ _id: -1 }).limit(40).maxTimeMS(5000).toArray(), listConversations(uid)]);
   const titles = new Map(talks.map((c) => [c.id, c.title]));
-  return list.map((m) => {
-    const at = m.content.search(pattern), from = Math.max(0, at - 60), found = pattern.exec(m.content)![0];
-    return { id: m._id, conversation: m.conversation_id, title: titles.get(m.conversation_id) ?? "Rozmowa", at: m.created_at.toISOString(), mine: m.role === "user",
-      before: (from ? "…" : "") + m.content.slice(from, at).replaceAll("**", ""), found, after: m.content.slice(at + found.length, at + found.length + 110).replaceAll("**", "") + (m.content.length > at + found.length + 110 ? "…" : "") };
+  return list.flatMap((m) => {
+    // Szukamy w tekście, który widać, bez gwiazdek i zapisu bloków.
+    const text = readable(m.content), at = text.search(pattern), from = Math.max(0, at - 60);
+    if (at < 0) return [];
+    const found = pattern.exec(text)![0];
+    return [{ id: m._id, conversation: m.conversation_id, title: titles.get(m.conversation_id) ?? "Rozmowa", at: m.created_at.toISOString(), mine: m.role === "user",
+      before: (from ? "…" : "") + text.slice(from, at), found, after: text.slice(at + found.length, at + found.length + 110) + (text.length > at + found.length + 110 ? "…" : "") }];
   });
 }
 async function month(uid: string, ym: string, zone: string): Promise<Month> {

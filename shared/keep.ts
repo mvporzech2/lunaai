@@ -2,7 +2,11 @@
 import { addDays } from "./cycle.ts";
 
 /** text przychodzi dopiero po otwarciu, żeby list był niespodzianką także dla ciekawskich. */
-export type Letter = { id: string; written: string; openOn: string; opened: boolean; ready: boolean; text: string | null };
+export type Letter = { id: string; written: string; openOn: string; opened: boolean; ready: boolean; text: string | null; paper: Paper };
+/** Papeterie listów do siebie i listów w butelce. Kolory są w place.css. */
+export const PAPERS = { krem: "Klasyczna", morze: "Morska", lawenda: "Lawendowa", zachod: "Zachód słońca", laka: "Leśna", noc: "Nocne niebo" } as const;
+export type Paper = keyof typeof PAPERS;
+export const PAPER_IDS = Object.keys(PAPERS) as [Paper, ...Paper[]];
 export const LETTER_MAX = 4000;
 const pad = (n: number) => String(n).padStart(2, "0");
 /** Ta sama data za tyle miesięcy. 31 stycznia + 1 miesiąc to ostatni dzień lutego. */

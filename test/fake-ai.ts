@@ -19,11 +19,22 @@ function course(body: any) {
   ];
   return { explain: "Układ Słoneczny to Słońce i wszystko, co wokół niego krąży.\n\nWyobraź sobie piłkę plażową i ziarnko grochu: taka jest różnica między Słońcem a Ziemią.\n\nPlanety krążą po torach zwanych orbitami.", cards: [{ front: "Orbita", back: "Tor, po którym krąży planeta" }, { front: "Gwiazda", back: "Kula gorącego gazu, która świeci" }, { front: "Satelita", back: "Ciało krążące wokół planety" }], lessons: [{ title: "Rozgrzewka", items }, { title: "Trochę trudniej", items }] };
 }
+const FENCE = "```";
+/** Odpowiedzi z blokami interaktywnymi, każda na inne hasło. */
+const RICH: [RegExp, string][] = [
+  [/spakować/, `Jasne, oto rzeczy na weekend w górach.\n\n${FENCE}lista\nPlecak na weekend\n- kurtka przeciwdeszczowa\n- butelka wody\n- ładowarka\n- coś ciepłego na wieczór\n${FENCE}\n\nJeśli czegoś brakuje, dopiszę.`],
+  [/quiz/, `Zobaczmy, ile pamiętasz.\n\n${FENCE}quiz\n? Która planeta jest największa?\n- Mars\n+ Jowisz\n- Wenus\n= Jowisz jest cięższy niż wszystkie inne planety razem.\n? Co świeci własnym światłem?\n+ Słońce\n- Księżyc\n= Księżyc tylko odbija światło.\n${FENCE}`],
+  [/wykres/, `Tak wyglądał Twój tydzień.\n\n${FENCE}wykres\nSen w tym tygodniu | godziny\nPoniedziałek: 7\nWtorek: 6,5\nŚroda: 8\nCzwartek: 5\n${FENCE}`],
+  [/porównaj/, `Zestawmy to spokojnie.\n\n${FENCE}porownanie\nGóry czy morze\n| Cecha | Góry | Morze |\n|---|---|---|\n| Pogoda | zmienna | łagodna |\n| Ruch | dużo chodzenia | spacery i pływanie |\n${FENCE}\n\nJa skłaniam się ku górom.`],
+  [/zadanie/, `To równanie z jedną niewiadomą: przenosimy liczby na jedną stronę.\n\n${FENCE}kroki\nRównanie 2x + 4 = 10\n# Co wiemy\n2x + 4 = 10, szukamy x.\n# Krok 1: odejmujemy 4\n2x = 6, bo z obu stron zabieramy tyle samo.\n# Krok 2: dzielimy przez 2\nx = 6 : 2\n# Wynik\nx = 3\n${FENCE}\n\nSpróbuj teraz: 3x + 1 = 13.`],
+];
 type Block = { text: string } | { tool: string; input: unknown };
 
 function reply(body: any): Block[] {
   const last = body.messages.at(-1);
   // Bez narzędzi to zwykła odpowiedź, z narzędziami przebieg notatek.
+  const asked = JSON.stringify(last.content), rich = RICH.find(([r]) => r.test(asked));
+  if (!body.tools && rich) return [{ text: rich[1] }];
   if (!body.tools) return [{ text: "Dzięki, że mi o tym mówisz. Jak się **teraz** czujesz?" }];
   if (last.role === "tool") return [{ text: "brak" }];
   const [said, data] = last.content.map((b: any) => b.text);
@@ -39,8 +50,11 @@ function reply(body: any): Block[] {
     { tool: "save_fact", input: { category: "zainteresowania", label: "Ulubiony sport", value: "Siatkówka" } },
     { tool: "update_profile", input: { relationship_status: "relationship" } },
   ];
-  if (/czarne włosy/.test(said)) return [{ tool: "update_appearance", input: { whose: "user", hairColor: "black", eyes: "blue" } }];
-  if (/okulary/.test(said)) return [{ tool: "update_appearance", input: { whose: "user", glasses: "round", freckles: "yes", hairStyle: "bun", hairColor: "ginger" } }];
+  if (/zmień aksolotla/.test(said)) return [{ tool: "change_axolotl", input: { whose: "user", kind: "nocna", name: "Bąbel" } }];
+  if (/sprawdzian z historii/.test(said)) return [{ tool: "make_plan", input: { whose: "user", title: "Sprawdzian z historii", date: ago(-4), question: "Jak poszedł Ci sprawdzian z historii?", steps: [{ date: ago(-3), text: "Zrób krótką powtórkę dat" }, { date: today, text: "Przeczytaj rozdział o rozbiorach" }, { date: ago(-9), text: "Odpocznij" }] } }];
+  if (/przypomnij mi/.test(said)) return [{ tool: "remind", input: { whose: "user", date: ago(-1), text: "Oddać książkę do biblioteki" } }];
+  if (/czytać codziennie/.test(said)) return [{ tool: "add_goal", input: { whose: "user", title: "Czytać 10 minut", icon: "read", per_week: 7 } }];
+  if (/zapisz mój nastrój/.test(said)) return [{ tool: "save_mood", input: { score: 5 } }];
   if (/egzamin/.test(said)) return [{ tool: "plan_follow_up", input: { whose: "user", kind: "plan", title: "Egzamin z matematyki", question: "Jak poszedł Ci egzamin z matematyki?", date: ago(-1) } }];
   if (/urodziny Kuby/.test(said)) return [{ tool: "save_date", input: { kind: "birthday", who: "Kuba", day: 24, month: 12 } }];
   if (/źle mi/.test(said)) return [{ tool: "show_support", input: { kind: "crisis" } }];
@@ -64,6 +78,9 @@ export const fake = createServer(async (req, res) => {
       if (groq.cuts > 0 && body.messages.at(-1).content.includes(`Ten dział: ${groq.cut}`)) { groq.cuts--; res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ id: "c1", object: "chat.completion", created: 1, model: body.model, choices: [{ index: 0, finish_reason: "length", message: { role: "assistant", content: '{"explain":"Urwa' } }] })); return; }
       if (groq.busy > 0) { groq.busy--; res.writeHead(429, { "retry-after": "0.1" }).end("{}"); return; } send(JSON.stringify(course(body))); return; }
     if (/Oceniasz, czy zdjęcie/.test(body.messages[0].content)) { send(verdict.next); return; }
+    if (/Przepisujesz notatki|Skracasz materiał/.test(body.messages[0].content)) { send(/nic tu nie ma/.test(JSON.stringify(body.messages.at(-1).content)) ? "BRAK" : "Temat: **Fotosynteza**\n\nRośliny zamieniają światło, wodę i dwutlenek węgla w cukier i tlen.\nZachodzi to w chloroplastach."); return; }
+    if (/Sprawdzasz list, który dostanie/.test(body.messages[0].content)) { const l = body.messages.at(-1).content; send(/pożałujesz/.test(l) ? "THREAT" : /nie wiem co/.test(l) ? "Hm." : "OK"); return; }
+    if (/karty do gry towarzyskiej/.test(body.messages[0].content)) { send(/wódka/.test(body.messages.at(-1).content) ? '{"ok":false,"who":[],"talk":[],"dare":[],"charades":[]}' : 'Proszę: {"ok":true,"who":["Kto z nas pierwszy wypadnie z łódki?"],"talk":["Jaką nazwę nosi Twój statek?"],"dare":["Zamelduj się jak kapitan."],"charades":["Żagiel pod wiatr"]}'); return; }
     if (/trudną wiadomość/.test(body.messages[0].content)) { send('{"warm":"Zależy mi na Tobie i chcę to wyjaśnić.","calm":"Chcę spokojnie wrócić do wczoraj.","firm":"Nie zgadzam się na taki ton.","tip":"Wyślij to, gdy emocje opadną."}'); return; }
     // Korekta oddaje tekst bez zmian, poza jednym celowym błędem do testu.
     if (!body.tools && /korektorką/.test(body.messages[0].content)) {

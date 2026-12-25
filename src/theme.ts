@@ -26,3 +26,18 @@ export function setTheme(t: Theme) {
 
 paint(false);
 media.addEventListener("change", () => { if (savedTheme() === "system") paint(true); });
+
+// Kolory z nastroju: cała strona lekko zmienia odcień razem z nastrojem zapisanym na dziś. „Tak sobie” to zwykłe barwy Luny.
+const MOOD = "luna-kolory";
+let mood: number | null = null, fading = 0;
+export const moodColors = () => localStorage.getItem(MOOD) !== "nie";
+function tint() {
+  const root = document.documentElement, next = mood && moodColors() ? String(mood) : undefined;
+  if (root.dataset.mood === next) return;
+  root.classList.add("mood-fade");
+  clearTimeout(fading);
+  fading = window.setTimeout(() => root.classList.remove("mood-fade"), 1800);
+  if (next) root.dataset.mood = next; else delete root.dataset.mood;
+}
+export function setMoodColors(on: boolean) { localStorage.setItem(MOOD, on ? "tak" : "nie"); tint(); }
+export function setDayMood(score: number | null) { mood = score; tint(); }

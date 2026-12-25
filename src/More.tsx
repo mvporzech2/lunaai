@@ -1,5 +1,5 @@
 // Zakładka „Inne”: kafelki do pozostałych miejsc, pomoc w pisaniu, wyszukiwarka i oś czasu.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, CalendarHeart, Check, ChevronLeft, ChevronRight, Copy, MessageCircle, NotebookPen, Search, Smile, Sparkles } from "lucide-react";
 import type { Me } from "../shared/types.ts";
@@ -8,41 +8,44 @@ import { MOODS } from "../shared/life.ts";
 import { api, message, today } from "./api.ts";
 import { GOAL_PIC } from "./Goals.tsx";
 import { warmInfo } from "./notes.ts";
-import { Orb, Page, useToast } from "./ui.tsx";
+import { Gen, Page, useToast } from "./ui.tsx";
 import { Pluska } from "./Pluska.tsx";
 import type { ActId } from "./acts.ts";
+import { feel } from "./feel.ts";
+import { cameBack, growFrom, shrinkBack } from "./grow.ts";
 
 type Tile = { id: string; img?: string; /** Kafelek z Pluską zamiast zdjęcia. */ act?: ActId; title: string; text: string; size: string };
 const TILES: Tile[] = [
   { id: "rok", act: "konfetti", title: "Rok z Luną", text: "Zobacz, jaki był", size: "full" },
   { id: "nauka", img: "nauka", title: "Nauka", text: "Języki i kursy na dowolny temat", size: "wide" },
   { id: "cele", img: "cele", title: "Cele", text: "Małe kroki, bez presji", size: "" },
+  { id: "plany", img: "plany", title: "Plany", text: "Luna pilnuje terminów", size: "" },
   { id: "zdrowie", img: "zdrowie", title: "Zdrowie", text: "Kalendarz cyklu", size: "tall" },
   { id: "spokoj", img: "spokoj", title: "Spokój", text: "Oddech i chwila ciszy", size: "" },
   { id: "dziennik", img: "dziennik", title: "Dziennik", text: "Nastrój i tydzień w pigułce", size: "wide" },
   { id: "wspomnienia", img: "czas", title: "Wspomnienia", text: "Szukaj i cofnij się w czasie", size: "" },
   { id: "pisanie", img: "pisanie", title: "Pomóż mi napisać", text: "Trudna wiadomość w trzech tonach", size: "" },
-  { id: "garderoba", act: "okulary", title: "Garderoba", text: "Nowe ubrania za naukę i cele", size: "wide" },
-  { id: "listy", act: "rysuje", title: "Listy do siebie", text: "Napisz dziś, otwórz za rok", size: "" },
-  { id: "ulubione", act: "serca", title: "Ulubione", text: "Zapisane słowa Luny", size: "" },
-  { id: "informacje", img: "informacje", title: "Informacje", text: "Notatki, bliscy i Twoja postać", size: "wide" },
+  { id: "przerwa", img: "przerwa", title: "Przerwa", text: "Trzy spokojne gry", size: "" },
+  { id: "garderoba", img: "garderoba", title: "Garderoba", text: "Stroje, tła i odmiany aksolotla", size: "wide" },
+  { id: "impreza", img: "impreza", title: "Impreza", text: "Gra dla paczki na jednym telefonie", size: "wide" },
+  { id: "butelka", img: "butelka", title: "List w butelce", text: "Napisz i wyślij link", size: "" },
+  { id: "listy", img: "listy", title: "Listy do siebie", text: "Do otwarcia później", size: "wide" },
+  { id: "ulubione", img: "ulubione", title: "Ulubione", text: "Zapisane słowa Luny", size: "" },
+  { id: "informacje", img: "informacje", title: "Informacje", text: "Notatki, bliscy i Twój aksolotl", size: "wide" },
 ];
 export function MorePage({ me, year }: { me: Me; year: number | null }) {
-  // Informacje przygotowują się, gdy ktoś ogląda kafelki. Przy oszczędzaniu danych postać czeka na dotknięcie kafelka.
-  useEffect(() => {
-    warmInfo(me, false);
-    if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
-    const t = setTimeout(() => warmInfo(me, true), 700);
-    return () => clearTimeout(t);
-  }, []);
-  const ready = (id: string) => { if (id === "informacje") warmInfo(me, true); };
+  // Informacje przygotowują się, gdy ktoś ogląda kafelki.
+  useEffect(() => { warmInfo(me); }, []);
+  // Po powrocie kafelki już są na miejscu, bo ekran kurczy się właśnie do jednego z nich.
+  const list = useRef<HTMLElement>(null), [back] = useState(cameBack);
+  useLayoutEffect(() => { const page = list.current?.closest<HTMLElement>(".page"); if (page) shrinkBack(page); }, []);
   const tiles = TILES.filter((t) => (t.id !== "zdrowie" || me.hasHealth) && (t.id !== "rok" || year));
   return (
     <Page className="more">
       <h1>Inne</h1>
-      <motion.nav className="tiles" data-health={me.hasHealth} aria-label="Pozostałe miejsca" initial="off" animate="on" variants={{ on: { transition: { staggerChildren: 0.055 } } }}>
+      <motion.nav ref={list} className="tiles" data-health={me.hasHealth} aria-label="Pozostałe miejsca" initial={back ? "on" : "off"} animate="on" variants={{ on: { transition: { staggerChildren: 0.055 } } }}>
         {tiles.map((t) => (
-          <motion.a key={t.id} onPointerDown={() => ready(t.id)} onPointerEnter={() => ready(t.id)} href={`#${t.id}`} className={`tile ${t.size}`} variants={{ off: { opacity: 0, scale: 0.72, y: 34 }, on: { opacity: 1, scale: 1, y: 0, transition: { type: "spring", stiffness: 340, damping: 22 } } }}>
+          <motion.a key={t.id} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; feel.open(); growFrom(e.currentTarget, t.id); }} href={`#${t.id}`} className={`tile ${t.size}`} variants={{ off: { opacity: 0, scale: 0.72, y: 34 }, on: { opacity: 1, scale: 1, y: 0, transition: { type: "spring", stiffness: 340, damping: 22 } } }}>
             {t.act ? <i className="tile-art" aria-hidden="true"><Pluska size={150} act={t.act} /></i> : <img src={`/okladki/${t.img}.jpg`} alt="" draggable={false} />}<span><b>{t.title}</b><small>{t.text}</small></span>
           </motion.a>
         ))}
@@ -68,11 +71,11 @@ export function WritePage() {
           <label>Do kogo?<input value={to} maxLength={80} placeholder="np. do mamy, do wychowawczyni" onChange={(e) => setTo(e.target.value)} /></label>
           <label>Co chcesz powiedzieć?<textarea rows={4} required value={what} maxLength={1500} placeholder="Napisz po swojemu, nawet chaotycznie. Np. nie chcę jechać na te wakacje, ale boję się, że się obrazi" onChange={(e) => setWhat(e.target.value)} /></label>
           <label>Na co odpowiadasz? (nieobowiązkowe)<textarea rows={3} value={reply} maxLength={1500} placeholder="Wklej wiadomość, na którą chcesz odpisać" onChange={(e) => setReply(e.target.value)} /></label>
-          <button className="primary big" disabled={busy || what.trim().length < 3}><Sparkles size={18} /> {busy ? "Piszę…" : out ? "Napisz inaczej" : "Napisz trzy wersje"}</button>
+          <button className="primary big" disabled={busy || what.trim().length < 3}>{busy ? <Gen /> : <Sparkles size={18} />} {busy ? "Piszę…" : out ? "Napisz inaczej" : "Napisz trzy wersje"}</button>
           <small className="muted">Tej wiadomości nie zapisuję. Przeczytaj ją przed wysłaniem.</small>
         </form>
         <div className="variants" aria-live="polite">
-          {busy && <div className="center-in"><Orb size={64} active /></div>}
+          {busy && <div className="center-in"><Gen size={84} /></div>}
           {!busy && !out && <img className="write-pic" src="/okladki/pisanie.jpg" alt="" />}
           {!busy && out && <>{out.variants.map((v, i) => (
             <motion.article key={v.tone} className="card variant" data-tone={v.tone} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1, type: "spring", stiffness: 200, damping: 20 }}>
@@ -117,7 +120,7 @@ export function MemoriesPage({ open }: { open: (conversation: string) => void })
       ) : (
         <section>
           <div className="month-nav"><button className="icon" aria-label="Poprzedni miesiąc" disabled={!!data && (!data.first || month <= data.first)} onClick={() => setMonth(shift(month, -1))}><ChevronLeft size={22} /></button><h2>{monthName(month)}</h2><button className="icon" aria-label="Następny miesiąc" disabled={month >= now} onClick={() => setMonth(shift(month, 1))}><ChevronRight size={22} /></button></div>
-          {!data ? <div className="center-in"><Orb size={56} active /></div> : empty ? <div className="blank"><h2>Cisza w tym miesiącu</h2><p>Gdy porozmawiasz z Luną albo zapiszesz nastrój, znajdziesz to tutaj.</p></div> : (
+          {!data ? <div className="center-in"><Gen size={72} /></div> : empty ? <div className="blank"><h2>Cisza w tym miesiącu</h2><p>Gdy porozmawiasz z Luną albo zapiszesz nastrój, znajdziesz to tutaj.</p></div> : (
             <motion.div key={month} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}>
               <div className="month-sum">
                 {!!data.said && <span>{messages(data.said)}</span>}{data.average !== null && <span>Nastrój najczęściej: {MOODS[Math.round(data.average) - 1].toLowerCase()}</span>}

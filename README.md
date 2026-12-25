@@ -19,15 +19,22 @@ Czat z AI, który sam prowadzi notatki o Twoim życiu. Na pasku: Rozmowa (także
 
 - `server/prompts.ts`: zasady Luny, osobno dla osób poniżej i powyżej 18 lat.
 - `server/slownik.ts`: słownik polszczyzny (pewne poprawki, ściąga z form, wołacze). Nowy błąd Luny dopisz tutaj. `server/zegar.ts`: data, godzina i święta.
-- `server/ai.ts`: model i narzędzia, którymi Luna zapisuje notatki, kalendarz i wygląd postaci.
+- `server/ai.ts`: model i narzędzia, którymi Luna zapisuje notatki, kalendarz i wygląd aksolotla.
 - `server/db.ts`, `server/mongo.ts`: MongoDB.
-- `shared/look.ts`: lista cech postaci. `src/toon.ts` i `src/Avatar3D.tsx`: stylizowana postać z pakietu Quaternius (CC0), z ubraniami robionymi w przeglądarce, opis w [tools/avatar/README.md](tools/avatar/README.md).
-- `src/photo.ts`: model ze zdjęcia. Rozpoznawanie twarzy (MediaPipe) działa w przeglądarce, zdjęcie nie trafia na serwer, a gotowy model zostaje w IndexedDB tego urządzenia do wylogowania.
+- `shared/wardrobe.ts`: 15 odmian aksolotla, wzory, skrzela, oczy, stroje, tła i więź. `src/Pluska.tsx`, `src/skin.tsx`, `src/props.tsx`, `src/acts.ts`: rysunek SVG i animacje. `src/Pet.tsx`: głaskanie, karmienie, zabawy i wybór odmiany.
+- `shared/bottle.ts`, `server/bottles.ts`, `src/Bottle.tsx`: list w butelce. Link `/#butelka=…` otwiera się bez logowania i działa 90 dni. Numer w linku jest losowy (128 bitów), więc nie da się go zgadnąć.
 - `server/mail.ts`: maile (Resend) i ich szablon w stylu Luny. `src/theme.ts`: jasny, ciemny albo systemowy motyw.
 - `server/life.ts`, `server/weekly.ts`, `server/push.ts`, `server/lock.ts`: nastrój, ważne daty, powroty do tematów, podsumowanie tygodnia, powiadomienia i blokada.
 - `server/groq.ts`, `server/learn.ts`: kursy tworzone w tle przez `openai/gpt-oss-120b`. Sześć kroków zapisywanych w bazie, co najmniej 2 minuty (`LEARN_MIN_MS`), a gotowy kurs znika po 7 dniach. `shared/languages.ts`: słówka i lekcje języków, bez AI.
 - `server/extras.ts`: cele, zdjęcia w rozmowie (najpierw ocena bezpieczeństwa, potem zapis na 30 dni), pisanie w trzech tonach, wyszukiwarka i oś czasu.
-- `src/Pluska.tsx`: maskotka Nauki. `public/okladki`: okładki kafelków.
+- `shared/blocks.ts`, `src/Rich.tsx`: interaktywne odpowiedzi (lista, quiz, wykres, porównanie, kroki). `shared/modes.ts`, `server/hints.ts`: tryby rozmowy i wskazówki dla modelu.
+- `shared/plans.ts`, `server/plans.ts`, `src/Plans.tsx`: plany, które Luna układa sama z rozmowy, i przypomnienia o krokach.
+- `src/Voice.tsx`, `shared/speech.ts`: rozmowa głosowa. Słucha i mówi przeglądarka, więc jakość głosu zależy od urządzenia.
+- `src/readFile.ts`, `shared/pdf.ts`: notatki ze zdjęć i PDF-ów. PDF czytamy w przeglądarce, a skany bez tekstu trzeba sfotografować.
+- `src/Break.tsx`, `shared/games.ts`: gry na przerwę i lista słów. `src/feel.ts`, `src/grow.ts`, `src/vibe.css`: dźwięki, wibracje, przejścia i kolory z nastroju.
+- `shared/party.ts`, `server/party.ts`, `src/Party.tsx`: Impreza na jednym telefonie. Imiona graczy zostają na urządzeniu.
+- `src/gen.css`, `src/gen`: bąbelki przy generowaniu, osobny GIF dla każdego motywu i nastroju.
+- `public/okladki`: okładki kafelków. Część rysuje `tools/okladki` (własny shader, bez zewnętrznych usług): `node tools/okladki/render.mjs public/okladki`.
 - `shared/flo.ts`: odczyt eksportu z Flo (JSON, TXT). Flo nie publikuje opisu formatu.
 - `shared/cycle.ts`: obliczenia cyklu i prognozy.
 

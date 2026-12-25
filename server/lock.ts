@@ -41,7 +41,7 @@ async function tryPin(uid: string, pin: string): Promise<{ ok: boolean; wait: nu
     return { ok: false, wait: Math.max(1, Math.ceil(((until?.getTime() ?? 0) - Date.now()) / 60_000)) };
   }
   const ok = timingSafeEqual(await derive(pin, user.pin.salt, 32), Buffer.from(user.pin.hash, "hex"));
-  if (ok) await users().updateOne({ _id: uid }, { $set: { "pin.fails": 0, "pin.until": null } });
+  if (ok) await users().updateOne({ _id: uid }, { $set: { "pin.fails": 0, "pin.until": null, "pin.size": pin.length } });
   return { ok, wait: !ok && user.pin.until ? Math.ceil((user.pin.until.getTime() - Date.now()) / 60_000) : 0 };
 }
 
@@ -49,7 +49,7 @@ const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 const maskEmail = (e: string) => e.replace(/^(.)(.*)(@.*)$/, (_, a: string, b: string, c: string) => a + "•".repeat(Math.min(6, Math.max(2, b.length))) + c);
 async function newPin(pin: string) {
   const salt = randomBytes(16).toString("hex");
-  return { salt, hash: (await derive(pin, salt, 32)).toString("hex"), fails: 0, until: null };
+  return { salt, hash: (await derive(pin, salt, 32)).toString("hex"), size: pin.length, fails: 0, until: null };
 }
 
 /** Strona z linku w mailu. Działa bez logowania, bo mail można otworzyć na innym urządzeniu. */
@@ -87,7 +87,7 @@ export function lockRoutes(r: Router) {
   const bad = (res: Response, error: string, status = 400) => { res.status(status).json({ error }); };
   r.get("/lock", async (req, res) => {
     const { pin } = req.user;
-    res.json({ name: req.user.name, passkey: !!pin && !!(await passkeys().findOne({ user_id: req.user._id })) });
+    res.json({ name: req.user.name, size: pin?.size ?? null, passkey: !!pin && !!(await passkeys().findOne({ user_id: req.user._id })) });
   });
   r.post("/lock", async (req, res) => { await sessions().updateOne({ _id: req.session._id }, { $unset: { unlocked_until: "" } }); res.json({ ok: true }); });
   r.post("/lock/open", async (req, res) => {

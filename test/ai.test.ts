@@ -26,7 +26,7 @@ const last = (notes: boolean) => requests.findLast((r) => (notes ? !!r.tools : r
 let n = 0;
 async function person(gender: "female" | "male", age: number, healthTab = gender === "female") {
   const u = await db.upsertUser(`t${++n}`, `t${n}@test`, null, "Ala");
-  await db.saveOnboarding(u._id, { name: "Ala", gender, age, height: 165, relationship: "single", parentConsent: true, look: {}, healthTab });
+  await db.saveOnboarding(u._id, { name: "Ala", gender, age, height: 165, relationship: "single", parentConsent: true, healthTab });
   return await db.getUser(u._id);
 }
 const say = (u: Awaited<ReturnType<typeof person>>, content: string) =>
@@ -84,15 +84,15 @@ test("wiek rośnie z czasem", () => {
   const past = new Date(new Date().getFullYear() - 1, 0, 1);
   assert.equal(db.currentAge({ age: 17, age_set_at: past }), 18);
 });
-test("opis wyglądu zmienia postać i nie rusza innych cech", async () => {
+test("prośba w rozmowie zmienia aksolotla i nie zdejmuje mu ubrania", async () => {
   const u = await person("female", 25);
-  await db.updateLook(u._id, { hairStyle: "braids" });
-  const r = await say(u, "mam czarne włosy i niebieskie oczy");
-  assert.deepEqual((await db.getUser(u._id)).look, { hairStyle: "braids", hairColor: "black", eyes: "blue" });
+  await db.collection<any>("users").updateOne({ _id: u._id }, { $set: { wear: { hat: "kwiatek", pattern: "paski" } } });
+  const r = await say(u, "zmień aksolotla na nocnego i nazwij go Bąbel"), me = db.toMe(await db.getUser(u._id));
+  assert.deepEqual([me.wear.color, me.wear.pattern, me.wear.hat, me.pet.name], ["nocna", "wlasny", "kwiatek", "Bąbel"]);
   assert.equal(r.meta.actions!.filter((a) => a.kind === "look").length, 2);
   assert.doesNotMatch(r.text, /SEKRETNE/);
   await say(await db.getUser(u._id), "hej");
-  assert.match(last(false).messages.at(-1).content[1].text, /"Kolor włosów":"czarne"/);
+  assert.match(last(false).messages.at(-1).content[1].text, /"imie":"Bąbel","odmiana":"Świeci w ciemności"/);
 });
 test("bez zgody na zakładkę Zdrowie nie ma narzędzi okresu", async () => {
   const u = await person("female", 25, false);

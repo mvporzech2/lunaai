@@ -1,0 +1,15 @@
+/* Bąbelki przy generowaniu. Każdy motyw i nastrój ma własny GIF w swoim kolorze, a na ciemnych przyciskach są białe. */
+:root { --gen: url("./gen/12778a.gif"); --gen-white: url("./gen/ffffff.gif"); }
+:root[data-mood="1"] { --gen: url("./gen/5c57a6.gif"); }
+:root[data-mood="2"] { --gen: url("./gen/3d6ba6.gif"); }
+:root[data-mood="4"] { --gen: url("./gen/147a60.gif"); }
+:root[data-mood="5"] { --gen: url("./gen/b04f1c.gif"); }
+:root[data-theme=dark] { --gen: url("./gen/6fd0d6.gif"); }
+:root[data-theme=dark][data-mood="1"] { --gen: url("./gen/b3adf0.gif"); }
+:root[data-theme=dark][data-mood="2"] { --gen: url("./gen/9cc1f0.gif"); }
+:root[data-theme=dark][data-mood="4"] { --gen: url("./gen/7bdcba.gif"); }
+:root[data-theme=dark][data-mood="5"] { --gen: url("./gen/ffb980.gif"); }
+.gen { flex: none; display: inline-block; vertical-align: middle; background: var(--gen) center / contain no-repeat; }
+:is(.primary, .own-cards button, .voice, .found, .year-board) .gen { background-image: var(--gen-white); }
+.gen-line { display: flex; align-items: center; gap: .5rem; } .voice-state:has(.gen) { display: flex; align-items: center; justify-content: center; gap: .5rem; }
+.reply > .gen { margin-top: -1px; }

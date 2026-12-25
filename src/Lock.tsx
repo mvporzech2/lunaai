@@ -24,7 +24,8 @@ export function useAutoLock(enabled: boolean, onLock: () => void) {
   }, [enabled, onLock]);
 }
 
-type Info = { name: string; passkey: boolean };
+/** size: ile cyfr ma PIN. Brak przy PIN-ach sprzed tej zmiany, do pierwszego odblokowania. */
+type Info = { name: string; passkey: boolean; size: number | null };
 export function LockScreen({ onOpen, onLogout }: { onOpen: () => void; onLogout: () => void }) {
   const [info, setInfo] = useState<Info>();
   const [pin, setPin] = useState("");
@@ -35,8 +36,9 @@ export function LockScreen({ onOpen, onLogout }: { onOpen: () => void; onLogout:
   const opened = useCallback(() => { markOpen(); onOpen(); }, [onOpen]);
   useEffect(() => { api<Info>("GET", "/lock").then(setInfo, (e) => setError(message(e))); }, []);
 
+  const size = info?.size ?? 0, most = size || 8, add = (n: string | number) => { if (!busy) setPin((p) => (p + n).slice(0, most)); };
   const submit = async () => {
-    if (pin.length < 4 || busy) return;
+    if (pin.length < (size || 4) || busy) return;
     setBusy(true); setError("");
     try { await api("POST", "/lock/open", { pin }); opened(); return; }
     catch (e) { setError(message(e)); setPin(""); setShake((n) => n + 1); }
@@ -56,9 +58,11 @@ export function LockScreen({ onOpen, onLogout }: { onOpen: () => void; onLogout:
     try { setMailedTo((await api<{ email: string }>("POST", "/lock/forgot")).email); } catch (e) { setError(message(e)); }
     setBusy(false);
   };
+  // Ostatnia cyfra od razu odblokowuje, bo wiadomo, ile ich jest.
+  useEffect(() => { if (size && pin.length === size) void submit(); }, [pin, size]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (/^\d$/.test(e.key)) setPin((p) => (p + e.key).slice(0, 8));
+      if (/^\d$/.test(e.key)) add(e.key);
       else if (e.key === "Backspace") setPin((p) => p.slice(0, -1));
       else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) void submit();
     };
@@ -71,17 +75,18 @@ export function LockScreen({ onOpen, onLogout }: { onOpen: () => void; onLogout:
       <div className="lock-card">
         <Logo size={72} />
         <h1>{info?.name ? `Cześć, ${info.name}` : "Luna"}</h1>
-        <motion.div key={shake} className="pin-dots" role="img" aria-label={`Wpisane cyfry: ${pin.length}`} animate={shake ? { x: [0, -10, 9, -6, 4, 0] } : undefined} transition={{ duration: 0.4 }}>
-          {Array.from({ length: Math.max(4, pin.length) }, (_, i) => <motion.i key={i} data-on={i < pin.length} animate={{ scale: i < pin.length ? 1 : 0.75 }} />)}
+        <motion.div key={shake} className="pin-dots" role="img" aria-label={size ? `Wpisane cyfry: ${pin.length} z ${size}` : `Wpisane cyfry: ${pin.length}`} animate={shake ? { x: [0, -10, 9, -6, 4, 0] } : undefined} transition={{ duration: 0.4 }}>
+          {Array.from({ length: most }, (_, i) => <motion.i key={i} data-on={i < pin.length} data-maybe={!size && i >= 4} animate={{ scale: i < pin.length ? 1 : 0.75 }} />)}
         </motion.div>
         <p className="error" role="alert">{error}</p>
+        {info && !size && !error && <p className="pin-hint">Wpisz swój PIN i dotknij „Odblokuj”.</p>}
         <div className="keypad">
-          {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <motion.button key={n} whileTap={{ scale: 0.88 }} onClick={() => setPin((p) => (p + n).slice(0, 8))}>{n}</motion.button>)}
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <motion.button key={n} whileTap={{ scale: 0.88 }} onClick={() => add(n)}>{n}</motion.button>)}
           {info?.passkey ? <motion.button whileTap={{ scale: 0.88 }} aria-label="Odblokuj palcem lub twarzą" onClick={() => void touch()}><Fingerprint size={26} /></motion.button> : <span />}
-          <motion.button whileTap={{ scale: 0.88 }} onClick={() => setPin((p) => (p + 0).slice(0, 8))}>0</motion.button>
+          <motion.button whileTap={{ scale: 0.88 }} onClick={() => add(0)}>0</motion.button>
           <motion.button whileTap={{ scale: 0.88 }} aria-label="Usuń ostatnią cyfrę" onClick={() => setPin((p) => p.slice(0, -1))}><Delete size={24} /></motion.button>
         </div>
-        <button className="primary" disabled={pin.length < 4 || busy} onClick={() => void submit()}>Odblokuj</button>
+        <button className="primary" disabled={pin.length < (size || 4) || busy} onClick={() => void submit()}>Odblokuj</button>
         {mailedTo ? <motion.p className="mailed" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}><MailCheck size={20} /><span>Wysłaliśmy link do ustawienia nowego PIN-u na <b>{mailedTo}</b>. Działa przez 30 minut.</span></motion.p>
           : <button className="quiet" disabled={busy} onClick={() => void forgot()}>Nie pamiętam PIN-u</button>}
         <button className="quiet" onClick={onLogout}>Wyloguj się</button>

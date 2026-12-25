@@ -9,7 +9,7 @@ const BLOBS = [
   "M48 6C68 8 86 18 92 42C98 66 78 94 54 92C30 90 12 78 8 54C4 30 26 4 48 6Z",
 ];
 /** Luna: żywa kropla wody, która faluje szybciej, gdy myśli. */
-/** Logo: dymek rozmowy z księżycem nad wodą. Orb zostaje jako animacja myślenia i ładowania. */
+/** Logo: dymek rozmowy z księżycem nad wodą. Orb to twarz Luny przy odpowiedziach, a podczas generowania zastępują go bąbelki (Gen). */
 export const Logo = ({ size }: { size: number }) => <img className="orb" src="/logo.svg" width={size} height={size} alt="" />;
 
 export function Orb({ size = 40, active = false }: { size?: number; active?: boolean }) {
@@ -48,6 +48,11 @@ export function Waves() {
 }
 
 /** Szare paski w miejscu treści, która zaraz się wczyta. */
+/** Bąbelki: AI właśnie coś pisze albo układa. Kolor wybiera gen.css z motywu i nastroju. */
+export const Gen = ({ size = 26 }: { size?: number }) => <i className="gen" style={{ width: size, height: size }} aria-hidden="true" />;
+/** Pobiera GIF w bieżącym kolorze wcześniej, żeby był gotowy, zanim wiadomość wyjdzie. */
+export function warmGen() { const url = getComputedStyle(document.documentElement).getPropertyValue("--gen").match(/url\(["']?([^"')]+)/)?.[1]; if (url) new Image().src = url; }
+
 export const Waiting = ({ rows }: { rows: number }) => <div className="skeleton" role="status" aria-label="Wczytuję">{Array.from({ length: rows }, (_, i) => <span key={i} />)}</div>;
 
 export function Page({ children, className = "" }: { children: ReactNode; className?: string }) {

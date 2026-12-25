@@ -1,96 +1,86 @@
-// Garderoba: rzeczy dla Pluski i ubrania postaci 3D, odblokowywane nauką, celami i porami roku.
-import { useEffect, useState } from "react";
+// Garderoba aksolotla: scena z lustrem, kafelki z kategoriami i rzeczy odblokowywane nauką, celami, listami, głaskaniem i porami roku.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { Check, Droplets, Lock, Mail, Target, Users } from "lucide-react";
+import { Check, Dices, Droplets, Heart, Lock, Mail, Shirt, Target, Users } from "lucide-react";
 import type { Me } from "../shared/types.ts";
-import { LOOK, type Look } from "../shared/look.ts";
-import { dropsWord, isOpen, itemsOf, needText, OUTFITS, outfitNeed, seasonOf, SLOTS, WEAR, type FullWear, type Need, type Progress, type Slot } from "../shared/wardrobe.ts";
+import { dropsWord, heartsWord, isOpen, itemsOf, NAKED, needText, seasonOf, SLOTS, WEAR, type FullWear, type Need, type Progress, type Slot } from "../shared/wardrobe.ts";
 import type { ActId } from "./acts.ts";
 import { api, message, today } from "./api.ts";
+import { feel } from "./feel.ts";
 import { BackToMore } from "./More.tsx";
+import { PetStage, useCare } from "./Pet.tsx";
 import { Pluska } from "./Pluska.tsx";
-import { FaceItem, HatItem, NeckItem } from "./props.tsx";
+import { FaceItem, HandItem, HatItem, NeckItem } from "./props.tsx";
 import { SeasonFx } from "./Scene.tsx";
-import { Page, useToast } from "./ui.tsx";
+import { Scenery } from "./Scenery.tsx";
+import { Page, useToast, Waiting } from "./ui.tsx";
+import "./place.css";
 
-const HI: Record<string, string> = { zima: "Zima za oknem. Ciepła czapka czeka w szafie.", wiosna: "Wiosna! Wianek czeka w szafie.", lato: "Lato. Kapelusz od słońca już gotowy.", jesien: "Jesień. Uwiłam koronę z liści." };
-const VIEW = { hat: "28 -22 144 104", face: "36 52 128 60", neck: "40 112 120 84" } as const;
-/** Ile brakuje do nagrody, od 0 do 1. */
-const part = (need: Need, p: Progress) => (need.season ? 0 : need.drops ? p.drops / need.drops : need.goals ? p.goals / need.goals : 0);
-/** Miniaturka ubrania z jego wzorem. */
-const STAR = "M0.0 -6.2L1.5 -2.1L5.9 -1.9L2.5 0.8L3.6 5.0L0.0 2.6L-3.6 5.0L-2.5 0.8L-5.9 -1.9L-1.5 -2.1Z";
-function Cloth({ id }: { id: string }) {
-  const long = id !== "stripes", clip = `cloth-${id}`;
-  return (
-    <svg className="cloth" data-cloth={id} viewBox="0 0 100 92" width="78" height="72" aria-hidden="true">
-      <clipPath id={clip}><path d={long ? "M36 10Q50 20 64 10L80 17Q86 20 88 28L95 68Q88 73 80 71L74 42V84Q50 89 26 84V42L20 71Q12 73 5 68L12 28Q14 20 20 17Z" : "M36 10Q50 20 64 10L82 18 95 38 80 47 74 41V84Q50 89 26 84V41L20 47 5 38 18 18Z"} /></clipPath>
-      <g clipPath={`url(#${clip})`}>
-        <rect width="100" height="92" fill="currentColor" />
-        {id === "stripes" && [22, 36, 50, 64, 78].map((y) => <rect key={y} y={y} width="100" height="6.5" fill="#fff" opacity=".88" />)}
-        {id === "checks" && [8, 28, 48, 68, 88].map((v) => <g key={v} fill="#fff" opacity=".3"><rect y={v} width="100" height="8" /><rect x={v - 2} width="8" height="92" /></g>)}
-        {id === "sweater" && <><path d="M0 38l8 8 8-8 8 8 8-8 8 8 8-8 8 8 8-8 8 8 8-8 8 8 8-8 8 8" fill="none" stroke="#fff" strokeWidth="4" /><path d="M0 56l8 8 8-8 8 8 8-8 8 8 8-8 8 8 8-8 8 8 8-8 8 8 8-8 8 8" fill="none" stroke="#ffd1c4" strokeWidth="4" /><rect y="77" width="100" height="15" fill="#0003" /></>}
-        {id === "stars" && [[38, 34], [60, 30], [50, 50], [34, 66], [64, 66], [14, 40], [86, 44]].map(([x, y]) => <path key={x} d={STAR} transform={`translate(${x} ${y})`} fill="#ffe08a" />)}
-        {id === "wave" && [34, 50, 66].map((y, i) => <path key={y} d={`M-4 ${y}q9-9 18 0t18 0 18 0 18 0 18 0 18 0V92H-4Z`} fill="#fff" opacity={0.2 + i * 0.07} />)}
-        {id === "varsity" && <><path d="M0 0H26V92H0ZM74 0H100V92H74Z" fill="#fff" opacity=".9" /><rect y="78" width="100" height="12" fill="#fff" opacity=".9" /><path d="M50 16V80" stroke="#fff" strokeWidth="2.5" />{[30, 44, 58, 71].map((y) => <circle key={y} cx="50" cy={y} r="2.6" fill="#fff" />)}</>}
-        <path d="M34 8Q50 25 66 8" fill="none" stroke="#0003" strokeWidth="5" />
-      </g>
-    </svg>
-  );
+/** Kolejność i krótkie nazwy kafelków. */
+const SHELF: [Slot, string, string][] = [["hat", "Czapki", "kwiatek"], ["face", "Okulary i miny", "sloneczne"], ["neck", "Na szyję", "szalik"], ["hand", "Do łapki", "lizak"], ["scene", "Tło", "zachod"], ["color", "Odmiany", "lawendowa"], ["pattern", "Wzory", "serduszka"], ["gills", "Skrzela", "puszyste"], ["eyes", "Oczy", "niebieskie"]];
+/** Rysunek sam dopasowuje kadr do rzeczy, bo każda leży w innym miejscu aksolotla i ma inny rozmiar. */
+function Framed({ children }: { children: ReactNode }) {
+  const g = useRef<SVGGElement>(null), [box, setBox] = useState("0 0 200 200");
+  useLayoutEffect(() => { const b = g.current!.getBBox(), pad = 5, w = Math.max(b.width, 44), h = Math.max(b.height, 34); setBox(`${b.x - (w - b.width) / 2 - pad} ${b.y - (h - b.height) / 2 - pad} ${w + 2 * pad} ${h + 2 * pad}`); }, []);
+  return <svg className="framed" viewBox={box} width="96" height="76" aria-hidden="true"><g ref={g}>{children}</g></svg>;
 }
+const counted = (n: Need) => (n.drops ? "drops" : n.goals ? "goals" : n.letters ? "letters" : n.team ? "team" : n.bond ? "bond" : null);
+/** Ile brakuje do nagrody, od 0 do 1. */
+const part = (need: Need, p: Progress) => { const k = counted(need); return k ? Math.min(1, p[k] / Number(need[k])) : 0; };
 const CHEER: ActId[] = ["obrot", "klaszcze", "podskakuje", "okulary"];
+const SOURCE = { drops: ["Krople z lekcji", "#nauka", "Do Nauki"], goals: ["Dni odhaczone w Celach", "#cele", "Do Celów"], letters: ["Listy do siebie", "#listy", "Napisz list"], team: ["Nauka ze znajomymi", "#nauka", "Do Nauki"], bond: ["Głaskanie i zabawa", "#informacje", "Do aksolotla"] } as const;
+
+export function Thing({ slot, id, wear }: { slot: Slot; id: string; wear: FullWear }) {
+  if (slot === "scene") return <span className="thing-scene"><Scenery id={id as FullWear["scene"]} /></span>;
+  if (slot === "color" || slot === "pattern" || slot === "gills" || slot === "eyes") return <Pluska size={82} still act="plywa" wear={{ ...NAKED, color: wear.color, pattern: wear.pattern, gills: wear.gills, eyes: wear.eyes, [slot]: id, ...(slot === "color" && { pattern: "wlasny", gills: "wlasne", eyes: "wlasne" }) } as FullWear} />;
+  if (id === "brak") return <span className="none-dot" />;
+  return <Framed key={id}>
+    {slot === "hat" ? <HatItem id={id as FullWear["hat"]} /> : slot === "face" ? <FaceItem id={id as FullWear["face"]} /> : slot === "hand" ? <HandItem id={id as FullWear["hand"]} />
+      : id === "peleryna" ? <path d="M64 124C50 144 48 168 44 188C70 180 130 180 156 188C152 168 150 144 136 124Z" fill="#d8473b" /> : id === "skrzydla" ? <g fill="#fff" stroke="#c5d6ef" strokeWidth="3" strokeLinejoin="round"><path d="M98 146C74 104 26 96 12 118C24 122 26 128 22 134C36 134 38 142 36 148C54 146 58 154 58 160C76 162 90 158 98 146Z" /><path d="M102 146C126 104 174 96 188 118C176 122 174 128 178 134C164 134 162 142 164 148C146 146 142 154 142 160C124 162 110 158 102 146Z" /></g> : <NeckItem id={id as FullWear["neck"]} />}</Framed>;
+}
 
 export function WardrobePage({ me, setMe }: { me: Me; setMe: (m: Me) => void }) {
-  const toast = useToast(), season = seasonOf(today());
-  const [p, setP] = useState<Progress>(), [tab, setTab] = useState<Slot | "outfit">("hat"), [act, setAct] = useState<ActId | null>(null);
+  const toast = useToast(), season = seasonOf(today()), care = useCare(() => {});
+  const [p, setP] = useState<Progress>(), [tab, setTab] = useState<Slot>("hat");
   useEffect(() => { api<Progress>("GET", "/wardrobe").then(setP, (e) => toast(message(e))); }, [toast]);
-  useEffect(() => { if (!act) return; const t = setTimeout(() => setAct(null), 2600); return () => clearTimeout(t); }, [act]);
-  const put = async (slot: Slot, id: string) => {
-    const wear = { ...me.wear, [slot]: id } as FullWear;
-    setMe({ ...me, wear }); setAct(CHEER[Math.floor(Math.random() * CHEER.length)]);
+  const put = async (change: Partial<FullWear>) => {
+    const wear = { ...me.wear, ...change };
+    setMe({ ...me, wear }); care.play(CHEER[Math.floor(Math.random() * CHEER.length)]);
     try { setMe(await api<Me>("PUT", "/wear", wear)); } catch (e) { setMe(me); toast(message(e)); }
   };
-  const dress = async (outfit: string) => {
-    const look = { ...me.look, outfit } as Look;
-    setMe({ ...me, look });
-    try { await api("PATCH", "/look", { outfit }); toast("Twoja postać ma nowe ubranie."); } catch (e) { setMe(me); toast(message(e)); }
+  const open = (need?: Need) => !need || (!!p && isOpen(need, p, season));
+  const all = useMemo(() => SLOTS.flatMap((slot) => itemsOf(slot).map(([id, it]) => ({ slot, id, ...it }))), []);
+  // Najbliższa nagroda: ta, do której brakuje najmniejszej części.
+  const next = p && all.filter((i) => i.need && counted(i.need) && !open(i.need)).sort((a, b) => part(b.need!, p) - part(a.need!, p))[0];
+  const from = next?.need && SOURCE[counted(next.need)!];
+  const lucky = () => {
+    const pick = (slot: Slot, none = 0) => { const list = itemsOf(slot).filter(([id, it]) => id !== "brak" && open(it.need)); return Math.random() < none || !list.length ? "brak" : list[Math.floor(Math.random() * list.length)][0]; };
+    void put({ hat: pick("hat", 0.1), face: pick("face", 0.45), neck: pick("neck", 0.3), hand: pick("hand", 0.3), scene: pick("scene") } as Partial<FullWear>);
   };
-  const Item = ({ id, label, need, on, pick, children }: { id: string; label: string; need?: Need; on: boolean; pick: () => void; children: React.ReactNode }) => {
-    const open = !!p && isOpen(need, p, season);
-    return (
-      <motion.button key={id} className="ward-item" data-open={open} aria-pressed={on} aria-disabled={!open} whileTap={{ scale: 0.94 }} onClick={() => (open ? pick() : p && need && toast(`${label}: ${needText(need, p).toLowerCase()}.`))}>
-        {children}<b>{label}</b>
-        {on ? <em><Check size={14} strokeWidth={3} /></em> : !open && <em className="shut"><Lock size={13} /></em>}
-        {!open && p && need && <><small>{needText(need, p)}</small>{!need.season && !need.letters && !need.team && <span className="mini-bar" aria-hidden="true"><i style={{ width: `${Math.max(4, part(need, p) * 100)}%` }} /></span>}</>}
-      </motion.button>
-    );
-  };
+  const total = all.filter((i) => i.id !== "brak"), mine = total.filter((i) => open(i.need));
   return (
     <Page className="wardrobe">
       <BackToMore />
-      <h1>Garderoba</h1>
-      <div className="ward-grid">
-        <section className="ward-stage" data-season={season}>
-          <SeasonFx season={season} />
-          <Pluska size={250} act={act ?? undefined} />
-          <p>{HI[season]}</p>
-          {p && <ul className="ward-score"><li><Droplets size={16} /> {p.drops} {dropsWord(p.drops)}</li><li><Target size={16} /> {p.goals} {p.goals === 1 ? "dzień" : "dni"} z celem</li>{!!p.letters && <li><Mail size={16} /> Listy: {p.letters}</li>}{!!p.team && <li><Users size={16} /> Drużyna</li>}</ul>}
+      <div className="ward">
+        <section className="ward-left">
+          <PetStage wear={me.wear} size={256} doing={care.doing} onTap={() => care.play("laskotki")} className="ward-mirror"><SeasonFx season={season} /></PetStage>
+          <div className="ward-btns"><button className="primary" disabled={!p} onClick={lucky}><Dices size={19} /> Wylosuj strój</button><button className="secondary" onClick={() => void put({ hat: "brak", face: "brak", neck: "brak", hand: "brak" })}><Shirt size={18} /> Zdejmij</button></div>
+          {p && next && from && (
+            <a className="ward-next" href={from[1]}><span className="ward-next-pic"><Thing slot={next.slot} id={next.id} wear={me.wear} /></span>
+              <span><small>Najbliższa nagroda</small><b>{next.label}</b><span className="mini-bar"><i style={{ width: `${Math.max(5, part(next.need!, p) * 100)}%` }} /></span><em>{needText(next.need!, p)}. {from[0]}.</em></span></a>)}
         </section>
-        <section className="ward-shelf">
-          <div className="look-tabs" role="tablist" aria-label="Szafa">
-            {(["hat", "face", "neck", "color"] as Slot[]).filter((s) => SLOTS.includes(s)).map((s) => <button key={s} role="tab" aria-selected={tab === s} onClick={(e) => { setTab(s); e.currentTarget.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" }); }}>{WEAR[s].label}</button>)}
-            <button role="tab" aria-selected={tab === "outfit"} onClick={(e) => { setTab("outfit"); e.currentTarget.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" }); }}>Twoja postać</button>
-          </div>
-          <motion.div key={tab} className="ward-items" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-            {tab === "outfit" ? Object.keys(OUTFITS).map((id) => (
-              <Item key={id} id={id} label={LOOK.outfit.options[id as keyof typeof LOOK.outfit.options].label} need={outfitNeed(id)} on={me.look.outfit === id} pick={() => void dress(id)}><Cloth id={id} /></Item>
-            )) : itemsOf(tab).map(([id, it]) => (
-              <Item key={id} id={id} label={it.label} need={it.need} on={me.wear[tab] === id} pick={() => void put(tab, id)}>
-                {tab === "color" ? <span className="pluska skin-dot" data-color={id} /> : id === "brak" ? <span className="none-dot" /> : (
-                  <svg viewBox={id === "kosmos" ? "0 -18 200 174" : VIEW[tab]} width="92" height="66" aria-hidden="true">{tab === "hat" ? <HatItem id={id as FullWear["hat"]} /> : tab === "face" ? <FaceItem id={id as FullWear["face"]} /> : id === "peleryna" ? <path d="M64 124C50 144 48 168 44 188C70 180 130 180 156 188C152 168 150 144 136 124Z" fill="#d8473b" /> : <NeckItem id={id as FullWear["neck"]} />}</svg>)}
-              </Item>
-            ))}
-          </motion.div>
-          <p className="muted">{tab === "outfit" ? <>Kolor ubrania i resztę wyglądu zmienisz w <a href="#informacje">Informacjach</a>.</> : <>Krople zbierasz w <a href="#nauka">Nauce</a>, a dni z celem w <a href="#cele">Celach</a>. Zdobyte rzeczy zostają na zawsze, sezonowe wracają co roku.</>}</p>
+        <section className="ward-right">
+          <header><h1>Garderoba</h1><p className="muted">{p ? `Masz ${mine.length} z ${total.length} rzeczy. Zdobyte zostają na zawsze, a sezonowe wracają co roku.` : "Otwieram szafę…"}</p>
+            {p && <ul className="ward-score"><li data-tone="0"><Droplets size={17} /> {p.drops} {dropsWord(p.drops)}</li><li data-tone="1"><Target size={17} /> {p.goals} {p.goals === 1 ? "dzień" : "dni"} z celem</li><li data-tone="2"><Heart size={17} /> {p.bond} {heartsWord(p.bond)}</li>{!!p.letters && <li data-tone="3"><Mail size={17} /> Listy: {p.letters}</li>}{!!p.team && <li data-tone="4"><Users size={17} /> Drużyna</li>}</ul>}</header>
+          <div className="shelf" role="tablist" aria-label="Szafa">{SHELF.map(([slot, label, id], i) => { const list = itemsOf(slot).filter(([x]) => x !== "brak"); return (
+            <motion.button key={slot} role="tab" aria-selected={tab === slot} data-tone={i % 5} initial={{ opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 230, damping: 19, delay: i * 0.03 }} whileTap={{ scale: 0.95 }} onClick={() => { feel.tap(); setTab(slot); }}>
+              <Thing slot={slot} id={me.wear[slot] !== "brak" && !["scene", "color", "pattern", "gills", "eyes"].includes(slot) ? me.wear[slot] : id} wear={me.wear} /><b>{label}</b><small>{list.filter(([, it]) => open(it.need)).length} z {list.length}</small></motion.button>); })}</div>
+          {!p ? <Waiting rows={2} /> : <motion.div key={tab} className="things" data-slot={tab} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>{itemsOf(tab).map(([id, it]) => { const has = open(it.need), on = me.wear[tab] === id; return (
+            <motion.button key={id} className="thing" data-open={has} aria-pressed={on} aria-disabled={!has} whileTap={{ scale: 0.94 }} whileHover={{ y: -4 }} onClick={() => { if (!has) { toast(`${it.label}: ${needText(it.need!, p).toLowerCase()}.`); return; } feel.pop(1); void put(tab === "color" ? { color: id, pattern: "wlasny", gills: "wlasne", eyes: "wlasne" } as Partial<FullWear> : { [tab]: id }); }}>
+              <Thing slot={tab} id={id} wear={me.wear} /><b>{it.label}</b>
+              {on ? <em><Check size={15} strokeWidth={3} /></em> : !has && <em className="shut"><Lock size={13} /></em>}
+              {!has && it.need && <><small>{needText(it.need, p)}</small>{counted(it.need) && <span className="mini-bar" aria-hidden="true"><i style={{ width: `${Math.max(4, part(it.need, p) * 100)}%` }} /></span>}</>}
+            </motion.button>); })}</motion.div>}
         </section>
       </div>
     </Page>

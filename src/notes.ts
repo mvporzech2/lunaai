@@ -3,8 +3,6 @@
 import type { ImportantDate } from "../shared/life.ts";
 import type { Me, Summary } from "../shared/types.ts";
 import { api } from "./api.ts";
-import { loadFace } from "./faceStore.ts";
-import { warmFigure } from "./figure.ts";
 
 type Notes = { summary?: Summary; dates?: ImportantDate[] };
 const PATHS = { summary: "/summary", dates: "/dates" } as const;
@@ -30,8 +28,7 @@ export function fetchNotes<K extends keyof Notes>(who: string, key: K, shared = 
   return run;
 }
 
-/** Przygotowuje zakładkę, zanim ktoś w nią kliknie. „figure” dokłada postać 3D, czyli kilkaset kilobajtów przy pierwszym razie. */
-export function warmInfo(me: Me, figure: boolean) {
+/** Przygotowuje Informacje, zanim ktoś w nie kliknie. */
+export function warmInfo(me: Me) {
   for (const k of ["summary", "dates"] as const) if (!keptNotes(me.email)[k]) void fetchNotes(me.email, k, true).catch(() => {});
-  if (figure) void loadFace(me.email).catch(() => null).then((f) => warmFigure(me.look, me.gender, f?.kind));
 }

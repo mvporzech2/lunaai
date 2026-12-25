@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 
 type Result = { isFinal: boolean; 0: { transcript: string } };
-type Recognition = {
+export type Recognition = {
   lang: string; continuous: boolean; interimResults: boolean; start(): void; stop(): void; abort(): void;
   onresult: ((e: { results: ArrayLike<Result> }) => void) | null; onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null;
 };
 const w = window as unknown as Record<string, (new () => Recognition) | undefined>;
-const Speech = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+export const Speech = w.SpeechRecognition ?? w.webkitSpeechRecognition;
 export const voiceReady = !!Speech;
-const ERRORS: Record<string, string> = {
+export const VOICE_ERRORS: Record<string, string> = {
   "not-allowed": "Zezwól tej stronie na mikrofon w ustawieniach przeglądarki.", "service-not-allowed": "Ta przeglądarka blokuje rozpoznawanie mowy.",
   "audio-capture": "Nie widzę mikrofonu.", network: "Rozpoznawanie mowy wymaga internetu.", "language-not-supported": "Ta przeglądarka nie rozpoznaje polskiego.",
 };
@@ -30,7 +30,7 @@ export function useVoice(onText: (t: string) => void, onError: (t: string) => vo
       const said = Array.from(e.results, (x) => x[0].transcript.trim()).filter(Boolean).join(" ");
       write.current((base + (base ? said : said.charAt(0).toLocaleUpperCase("pl") + said.slice(1))).slice(0, 8000));
     };
-    r.onerror = (e) => { if (ERRORS[e.error]) onError(ERRORS[e.error]); };
+    r.onerror = (e) => { if (VOICE_ERRORS[e.error]) onError(VOICE_ERRORS[e.error]); };
     r.onend = () => { active.current = null; setOn(false); };
     try { r.start(); setOn(true); } catch { active.current = null; }
   };

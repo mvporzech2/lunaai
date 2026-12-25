@@ -8,6 +8,7 @@ import { Pluska } from "./Pluska.tsx";
 import { Bubbles } from "./Scene.tsx";
 import { soundRight, soundWrong } from "./sound.ts";
 import { sure } from "./Ask.tsx";
+import { feel } from "./feel.ts";
 
 const PRAISE = ["Brawo!", "Dokładnie tak!", "Pięknie!", "Tak jest!", "Świetnie!"], COMFORT = ["Prawie!", "Nic się nie stało.", "To podchwytliwe.", "Zaraz to powtórzymy."];
 
@@ -61,11 +62,12 @@ function Write({ e, done, onAnswer }: Part<"write">) {
 }
 const solution = (e: Exercise) => (e.type === "choice" ? e.options[e.answer] : e.type === "order" ? e.words.join(" ") : e.type === "write" ? e.answers[0] : "");
 
-export function LessonPlayer({ title, items, onClose, onDone }: { title: string; items: Exercise[]; onClose: () => void; onDone: (right: number, total: number) => Promise<{ xp: number } | null> }) {
+/** exam: próbny sprawdzian. Bez podpowiedzi i powtórek, a wynik i dobre odpowiedzi dopiero na końcu. */
+export function LessonPlayer({ title, items, onClose, onDone, exam = false }: { title: string; items: Exercise[]; exam?: boolean; onClose: () => void; onDone: (right: number, total: number) => Promise<{ xp: number } | null> }) {
   const still = useReducedMotion();
   const [queue, setQueue] = useState(() => items.map((e, i) => ({ e, first: true, key: i }))), [at, setAt] = useState(0), [right, setRight] = useState(0);
   const [answer, setAnswer] = useState<Answer>({ ready: false, right: false }), [shown, setShown] = useState(false), [end, setEnd] = useState<{ xp: number | null } | null>(null);
-  const [row, setRow] = useState(0);
+  const [row, setRow] = useState(0), [missed, setMissed] = useState<Exercise[]>([]);
   const box = useRef<HTMLDivElement>(null);
   const now = queue[at], e = now?.e;
   const line = useMemo(() => { const l = answer.right ? PRAISE : COMFORT; return l[Math.floor(Math.random() * l.length)]; }, [shown, at]);
@@ -76,14 +78,18 @@ export function LessonPlayer({ title, items, onClose, onDone }: { title: string;
     setRow(answer.right ? row + 1 : 0);
     if (answer.right) { if (now.first) setRight((r) => r + 1); } else setQueue((q) => [...q, { e, first: false, key: q.length }]);
   };
+  const hand = () => {
+    if (answer.right) setRight((r) => r + 1); else setMissed((m) => [...m, e]);
+    if (at + 1 < queue.length) { setAt(at + 1); setAnswer({ ready: false, right: false }); feel.tick(); } else { setEnd({ xp: 0 }); feel.done(); }
+  };
   const next = () => {
     if (at + 1 < queue.length) { setAt(at + 1); setAnswer({ ready: false, right: false }); setShown(false); return; }
     setEnd({ xp: null });
     void onDone(right, items.length).then((r) => setEnd({ xp: r?.xp ?? 0 }));
   };
   const go = useRef(() => {});
-  go.current = () => { if (end) onClose(); else if (shown) next(); else if (answer.ready) check(); };
-  const leave = async () => { if (end || at === 0 || await sure({ title: "Przerwać lekcję?", text: "Postęp z tej lekcji przepadnie.", yes: "Przerwij", no: "Uczę się dalej", icon: <Pluska size={96} mood="sad" /> })) onClose(); };
+  go.current = () => { if (end) onClose(); else if (shown) next(); else if (answer.ready) { if (exam) hand(); else check(); } };
+  const leave = async () => { if (end || at === 0 || await sure({ title: exam ? "Przerwać sprawdzian?" : "Przerwać lekcję?", text: exam ? "Odpowiedzi przepadną." : "Postęp z tej lekcji przepadnie.", yes: "Przerwij", no: "Uczę się dalej", icon: <Pluska size={96} mood="sad" /> })) onClose(); };
   const out = useRef(leave); out.current = leave;
   useEffect(() => {
     const key = (ev: KeyboardEvent) => {
@@ -100,7 +106,15 @@ export function LessonPlayer({ title, items, onClose, onDone }: { title: string;
 
   return createPortal(
     <motion.div ref={box} tabIndex={-1} className="lesson" role="dialog" aria-modal="true" aria-label={title} initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }}>
-      {end ? (
+      {end && exam ? (
+        <div className="lesson-end mock-end">
+          <Pluska size={150} mood={right * 2 >= items.length ? "proud" : "happy"} />
+          <h1>{Math.round((right / items.length) * 100)}%</h1>
+          <p>{right} z {items.length} dobrze. {right === items.length ? "Umiesz wszystko!" : right >= items.length * 0.75 ? "Bardzo dobry wynik, zostały drobiazgi." : right * 2 >= items.length ? "Podstawy już masz. Powtórz to, co poniżej." : "Dobrze, że to tylko próba. Zacznij od rzeczy poniżej."}</p>
+          {!!missed.length && <section><h2>Do powtórki</h2><ul>{missed.map((m, i) => <li key={i}><b>{m.q}</b><span>{solution(m)}</span>{m.type !== "match" && m.why && <small>{m.why}</small>}</li>)}</ul></section>}
+          <button className="primary big" onClick={onClose}>Gotowe</button>
+        </div>
+      ) : end ? (
         <div className="lesson-end">
           {!still && Array.from({ length: 22 }, (_, i) => <motion.i key={i} className="bubble-fx" style={{ left: `${(i * 37) % 100}%`, width: 10 + ((i * 7) % 22), height: 10 + ((i * 7) % 22) }} initial={{ y: "105vh", opacity: 0.9 }} animate={{ y: "-15vh" }} transition={{ duration: 2.4 + (i % 5) * 0.5, delay: (i % 7) * 0.12, ease: "easeOut" }} />)}
           <Pluska size={190} mood="proud" />
@@ -116,7 +130,7 @@ export function LessonPlayer({ title, items, onClose, onDone }: { title: string;
           <AnimatePresence mode="wait">
             <motion.section key={now.key} className="lesson-body" initial={{ opacity: 0, x: 50 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -50, transition: { duration: 0.15 } }}>
               {!now.first ? <p className="again">Jeszcze raz</p> : row > 2 && <motion.p className="combo" initial={{ scale: 0.5, rotate: -6 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 260, damping: 11 }}><Flame size={16} /> {row} dobrze z rzędu</motion.p>}
-              <h2>{e.q}</h2>
+              {exam && <p className="again">Pytanie {at + 1} z {queue.length}</p>}<h2>{e.q}</h2>
               {e.type === "choice" ? <Choice e={e} done={shown} onAnswer={setAnswer} /> : e.type === "order" ? <Order e={e} done={shown} onAnswer={setAnswer} /> : e.type === "match" ? <Match e={e} done={shown} onAnswer={setAnswer} /> : <Write e={e} done={shown} onAnswer={setAnswer} />}
             </motion.section>
           </AnimatePresence>
@@ -128,7 +142,7 @@ export function LessonPlayer({ title, items, onClose, onDone }: { title: string;
                 <div><b>{answer.right ? <Check size={18} /> : null}{line}</b>{!answer.right && solution(e) && <p>Dobra odpowiedź: <strong>{solution(e)}</strong></p>}{e.type !== "match" && e.why && e.why !== solution(e) && <p>{e.why}</p>}</div>
               </motion.div>}
             </div>
-            <button className="primary big" disabled={!shown && !answer.ready} onClick={() => go.current()}>{shown ? "Dalej" : "Sprawdź"}</button>
+            <button className="primary big" disabled={!shown && !answer.ready} onClick={() => go.current()}>{exam ? (at + 1 < queue.length ? "Następne" : "Oddaj sprawdzian") : shown ? "Dalej" : "Sprawdź"}</button>
           </footer>
         </>
       )}

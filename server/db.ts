@@ -1,26 +1,27 @@
 import { createHash } from "node:crypto";
 import { MongoClient, ObjectId, type Collection, type CreateIndexesOptions, type Db, type Document } from "mongodb";
 import type { Category, ChatMeta, Conversation, Gender, Me, Message, Person, Relationship, Summary } from "../shared/types.ts";
-import type { Look } from "../shared/look.ts";
 import { addDays, diffDays, type Period } from "../shared/cycle.ts";
 import type { DayLog } from "../shared/log.ts";
 import { STYLE, type Style } from "../shared/keep.ts";
-import { seasonOf, wearNow, type Progress, type Wear } from "../shared/wardrobe.ts";
+import type { Mode } from "../shared/modes.ts";
+import { petName, seasonOf, wearNow, type Progress, type Wear } from "../shared/wardrobe.ts";
 
 // ---------- kolekcje ----------
 export type User = {
   _id: string; google_sub: string; email: string; picture: string | null; name: string; gender: Gender | null;
-  age: number | null; age_set_at: Date | null; height: number | null; relationship: Relationship | null; look: Look;
+  age: number | null; age_set_at: Date | null; height: number | null; relationship: Relationship | null;
   health_tab: boolean; teen_flag: boolean; parent_consent: boolean; consent_at: Date | null; created_at: Date;
   chat_lock?: { id: string; until: Date };
-  pin?: { salt: string; hash: string; fails: number; until: Date | null };
+  pin?: { salt: string; hash: string; /** Ile pól pokazać na ekranie blokady. Starsze PIN-y dostają to przy pierwszym odblokowaniu. */ size?: number; fails: number; until: Date | null };
   pin_reset?: { hash: string; until: Date; sent_at: Date };
   push_details?: boolean; reminded_on?: string;
   style?: Style; wear?: Wear; /** Rekordy, dzięki którym zdobyte rzeczy z garderoby nie znikają. */ earned?: Partial<Progress>;
+  /** Aksolotl: imię nadane przez właściciela oraz serduszka, czyli więź. */ pet_name?: string; bond?: { n: number; day: string; today: number };
 };
 type Owned = { _id: string; user_id: string };
 export type SessionDoc = { _id: string; user_id: string; expires_at: Date; unlocked_until?: Date; challenge?: string };
-type ConversationDoc = Owned & { title: string; updated_at: Date };
+type ConversationDoc = Owned & { title: string; updated_at: Date; mode?: Mode };
 type MessageDoc = Owned & { conversation_id: string; role: "user" | "assistant"; content: string; meta: ChatMeta; created_at: Date };
 type UsageDoc = { _id: string; user_id: string; count: number; expires_at: Date };
 type PersonDoc = Owned & { key: string; name: string; relation: string; summary: string };
@@ -31,7 +32,7 @@ type LogDoc = Owned & DayLog;
 let client: MongoClient | undefined, database: Db;
 /** Kolekcja dla modułów poza tym plikiem. Nowa kolekcja z danymi osoby musi trafić też na listę OWNED. */
 export const collection = <T extends Document>(name: string) => database.collection<T>(name);
-export const OWNED = ["conversations", "messages", "usage", "people", "facts", "periods", "day_logs", "moods", "dates", "follow_ups", "weeks", "push", "passkeys", "goals", "photos", "courses", "course_log", "learn_progress", "learn_stats", "letters", "favorites", "team_members"];
+export const OWNED = ["conversations", "messages", "usage", "people", "facts", "periods", "day_logs", "moods", "dates", "follow_ups", "weeks", "push", "passkeys", "goals", "photos", "courses", "course_log", "learn_progress", "learn_stats", "letters", "favorites", "team_members", "plans", "bottles"];
 let users: Collection<User>, sessions: Collection<SessionDoc>, conversations: Collection<ConversationDoc>, messages: Collection<MessageDoc>,
   usage: Collection<UsageDoc>, people: Collection<PersonDoc>, facts: Collection<FactDoc>, periods: Collection<PeriodDoc>, logs: Collection<LogDoc>;
 
@@ -51,7 +52,7 @@ const INDEXES: [string, Record<string, 1 | -1>, CreateIndexesOptions?][] = [
   ["follow_ups", { user_id: 1, key: 1 }, UNIQUE],
   ["weeks", { user_id: 1, week: 1 }, UNIQUE],
   ["push", { user_id: 1 }], ["passkeys", { user_id: 1 }], ["goals", { user_id: 1 }], ["learn_stats", { user_id: 1 }], ["letters", { user_id: 1, open_on: 1 }],
-  ["favorites", { user_id: 1, message_id: 1 }, UNIQUE],
+  ["favorites", { user_id: 1, message_id: 1 }, UNIQUE], ["plans", { user_id: 1, key: 1 }, UNIQUE], ["bottles", { user_id: 1, sent_at: -1 }], ["bottles", { expires_at: 1 }, EXPIRES],
   ["team_members", { team: 1, seat: 1 }, UNIQUE], ["team_members", { team: 1, nick: 1 }, UNIQUE], ["teams", { expires_at: 1 }, EXPIRES],
   // Zdjęcia, kursy i ich postępy MongoDB kasuje sama po terminie.
   ...["photos", "courses", "course_log", "learn_progress", "team_members"].flatMap((name): [string, Record<string, 1>, CreateIndexesOptions?][] => [[name, { user_id: 1 }], [name, { expires_at: 1 }, EXPIRES]]),
@@ -90,10 +91,11 @@ export function currentAge(u: Pick<User, "age" | "age_set_at">): number | null {
 export const isMinor = (u: User) => u.teen_flag || (currentAge(u) ?? 0) < 18;
 /** Zakładka Zdrowie: tylko konta kobiet, i tylko gdy ją wybrały. */
 export const hasHealth = (u: User) => u.gender === "female" && u.health_tab;
+const petOf = (u: User) => { const wear = wearNow(u.wear ?? {}, seasonOf(new Date().toISOString())); return { wear, pet: { name: petName(u.pet_name, wear), bond: u.bond?.n ?? 0 } }; };
 export const toMe = (u: User): Me => ({
   email: u.email, picture: u.picture, onboarded: !!u.consent_at, name: u.name, gender: u.gender, age: currentAge(u),
-  height: u.height, relationship: u.relationship, look: u.look, minor: isMinor(u), hasHealth: hasHealth(u),
-  pin: !!u.pin, pushDetails: !!u.push_details, style: { ...STYLE, ...u.style }, wear: wearNow(u.wear ?? {}, seasonOf(new Date().toISOString())),
+  height: u.height, relationship: u.relationship, minor: isMinor(u), hasHealth: hasHealth(u),
+  pin: !!u.pin, pushDetails: !!u.push_details, style: { ...STYLE, ...u.style }, ...petOf(u),
 });
 
 export async function getUser(id: string): Promise<User> {
@@ -105,16 +107,16 @@ export async function upsertUser(sub: string, email: string, picture: string | n
   return (await users.findOneAndUpdate({ google_sub: sub }, {
     $set: { email, picture },
     $setOnInsert: {
-      _id: newId(), name, gender: null, age: null, age_set_at: null, height: null, relationship: null, look: {},
+      _id: newId(), name, gender: null, age: null, age_set_at: null, height: null, relationship: null,
       health_tab: false, teen_flag: false, parent_consent: false, consent_at: null, created_at: new Date(),
     },
   }, { upsert: true, returnDocument: "after" }))!;
 }
 type Profile = { name: string; gender: Gender; height: number; relationship: Relationship };
-export async function saveOnboarding(id: string, p: Profile & { age: number; look: Look; healthTab: boolean; parentConsent: boolean }) {
+export async function saveOnboarding(id: string, p: Profile & { age: number; wear?: Wear; petName?: string; healthTab: boolean; parentConsent: boolean }) {
   const now = new Date();
   await users.updateOne({ _id: id }, { $set: {
-    name: p.name, gender: p.gender, height: p.height, relationship: p.relationship, look: p.look, age: p.age, age_set_at: now,
+    name: p.name, gender: p.gender, height: p.height, relationship: p.relationship, wear: p.wear ?? {}, ...(p.petName && { pet_name: p.petName }), age: p.age, age_set_at: now,
     health_tab: p.healthTab, parent_consent: p.parentConsent, consent_at: now,
   } });
 }
@@ -123,10 +125,10 @@ export async function updateProfile(id: string, p: Partial<Profile> & { healthTa
   const set = Object.fromEntries(Object.entries({ ...rest, health_tab: healthTab }).filter(([, v]) => v !== undefined));
   if (Object.keys(set).length) await users.updateOne({ _id: id }, { $set: set });
 }
-/** Dopisuje cechy wyglądu, nie ruszając pozostałych. Wartości muszą przejść przez cleanLook. */
-export async function updateLook(id: string, look: Look) {
-  const set = Object.fromEntries(Object.entries(look).map(([k, v]) => [`look.${k}`, v]));
-  if (Object.keys(set).length) await users.updateOne({ _id: id }, { $set: set });
+/** Nowa odmiana albo imię aksolotla. Wartości muszą być już sprawdzone. */
+export async function updatePet(id: string, p: { color?: Wear["color"]; name?: string }) {
+  const set = { ...(p.color && { "wear.color": p.color, "wear.pattern": "wlasny", "wear.gills": "wlasne", "wear.eyes": "wlasne" }), ...(p.name && { pet_name: p.name }) };
+  if (Object.keys(set).length) await users.updateOne({ _id: id }, { $set: set as Partial<User> });
 }
 export const setTeenFlag = (id: string) => users.updateOne({ _id: id }, { $set: { teen_flag: true } });
 export const adminSetAge = async (email: string, age: number) =>
@@ -164,11 +166,16 @@ export const deleteSession = (hash: string) => sessions.deleteOne({ _id: hash })
 
 // ---------- rozmowy ----------
 export const listConversations = async (uid: string): Promise<Conversation[]> =>
-  (await conversations.find({ user_id: uid }).sort({ updated_at: -1 }).toArray()).map((c) => ({ id: c._id, title: c.title, updated_at: c.updated_at.toISOString() }));
+  (await conversations.find({ user_id: uid }).sort({ updated_at: -1 }).toArray()).map((c) => ({ id: c._id, title: c.title, updated_at: c.updated_at.toISOString(), ...(c.mode && { mode: c.mode }) }));
 export const ownsConversation = async (uid: string, id: string) => !!(await conversations.findOne({ _id: id, user_id: uid }));
-export async function createConversation(uid: string, title: string) {
+export const conversationMode = async (uid: string, id: string) => (await conversations.findOne({ _id: id, user_id: uid }))?.mode;
+export const setConversationMode = (uid: string, id: string, mode: Mode | null) => conversations.updateOne({ _id: id, user_id: uid }, mode ? { $set: { mode } } : { $unset: { mode: "" } });
+/** Odhaczone punkty listy i odpowiedzi z quizu zostają przy wiadomości. */
+export const saveTicks = async (uid: string, message: string, block: number, picked: number[]) =>
+  (await messages.updateOne({ _id: message, user_id: uid, role: "assistant" }, { $set: { [`meta.ticks.${block}`]: picked } })).matchedCount > 0;
+export async function createConversation(uid: string, title: string, mode?: Mode) {
   const _id = newId();
-  await conversations.insertOne({ _id, user_id: uid, title, updated_at: new Date() });
+  await conversations.insertOne({ _id, user_id: uid, title, updated_at: new Date(), ...(mode && { mode }) });
   return _id;
 }
 export async function deleteConversation(uid: string, id: string) {

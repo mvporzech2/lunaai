@@ -25,7 +25,7 @@ before(async () => {
   server = (await import("../server/app.ts")).app.listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
   call = await login();
-  await call("POST", "/onboarding", { name: "Ala", gender: "female", age: 25, height: 165, relationship: "single", consent: true, parentConsent: false, healthTab: true, look: {} });
+  await call("POST", "/onboarding", { name: "Ala", gender: "female", age: 25, height: 165, relationship: "single", consent: true, parentConsent: false, healthTab: true });
 });
 after(async () => { fake.closeAllConnections(); fake.close(); server.closeAllConnections(); server.close(); await db.close(); await mongo.stop(); });
 beforeEach(async () => { for (const c of ["courses", "course_log"]) await db.collection(c).deleteMany({}); });

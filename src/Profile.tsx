@@ -5,12 +5,16 @@ import { GENDERS, RELATIONSHIPS, type Gender, type Me, type Relationship } from 
 import { api, message } from "./api.ts";
 import { Choice, Modal, Page, useToast } from "./ui.tsx";
 import { forgetDraft } from "./Chat.tsx";
-import { forgetFaces } from "./faceStore.ts";
+
+import { forgetBottle } from "./Bottle.tsx";
+import { forgetParty } from "./Party.tsx";
 import { forgetNotes } from "./notes.ts";
+import { forgetPlans } from "./Plans.tsx";
 import { forgetLetter } from "./Letters.tsx";
 import { forgetInvite } from "./Team.tsx";
 import { LockSettings } from "./Lock.tsx";
 import { StyleSettings } from "./Style.tsx";
+import { FeelSettings } from "./Feel.tsx";
 import { savedTheme, setTheme, type Theme } from "./theme.ts";
 import { isPushOn, needsInstall, pushOff, pushOn, pushReady } from "./push.ts";
 
@@ -72,7 +76,7 @@ export function ProfilePage({ me, setMe, logOut }: { me: Me; setMe: (m: Me | nul
     catch (e) { toast(message(e)); }
   };
   const remove = async () => {
-    try { await pushOff(); await api("DELETE", "/account"); void forgetFaces().catch(() => {}); forgetDraft(); forgetLetter(); forgetInvite(); forgetNotes(); location.hash = ""; setMe(null); } catch (e) { toast(message(e)); }
+    try { await pushOff(); await api("DELETE", "/account"); forgetDraft(); forgetLetter(); forgetBottle(); forgetParty(); forgetInvite(); forgetNotes(); forgetPlans(); location.hash = ""; setMe(null); } catch (e) { toast(message(e)); }
   };
   return (
     <Page>
@@ -90,6 +94,7 @@ export function ProfilePage({ me, setMe, logOut }: { me: Me; setMe: (m: Me | nul
       </form>
       <StyleSettings me={me} setMe={setMe} />
       <Appearance />
+      <FeelSettings />
       <Notifications me={me} setMe={setMe} />
       <LockSettings me={me} setMe={setMe} />
       <div className="card rows">

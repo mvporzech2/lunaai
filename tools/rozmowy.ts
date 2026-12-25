@@ -17,7 +17,7 @@ await db.connect(mongo.getUri(), "rozmowy");
 const today = new Date().toLocaleDateString("sv", { timeZone: "Europe/Warsaw" });
 const results = await Promise.all(TALKS.map(async ({ gender, age, says }, n) => {
   const u = await db.upsertUser(`r${n}`, `r${n}@test`, null, "Test");
-  await db.saveOnboarding(u._id, { name: gender === "female" ? "Ola" : "Kuba", gender, age, height: 170, relationship: "single", parentConsent: true, look: {}, healthTab: false });
+  await db.saveOnboarding(u._id, { name: gender === "female" ? "Ola" : "Kuba", gender, age, height: 170, relationship: "single", parentConsent: true, healthTab: false });
   const history: Message[] = [], lines = [`\n######## ${gender}, ${age} lat`];
   for (const content of says) {
     history.push({ id: "", role: "user", content, meta: {} });

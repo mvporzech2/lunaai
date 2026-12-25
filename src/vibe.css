@@ -1,0 +1,24 @@
+/* Kolory z nastroju, rosnące kafelki i ustawienia czucia. */
+@property --p1 { syntax: "<color>"; inherits: true; initial-value: #f3f8ff; }
+@property --p2 { syntax: "<color>"; inherits: true; initial-value: #e4f1f8; }
+@property --p3 { syntax: "<color>"; inherits: true; initial-value: #fdf0e6; }
+:root { --p1: #f3f8ff; --p2: #e4f1f8; --p3: #fdf0e6; --page: linear-gradient(170deg, var(--p1), var(--p2) 55%, var(--p3)); }
+:root[data-theme=dark] { --p1: #0d1424; --p2: #0f1a2e; --p3: #1c1828; --page: linear-gradient(170deg, var(--p1), var(--p2) 55%, var(--p3)); }
+:root[data-mood="1"] { --p1: #f1effc; --p2: #e0dcf6; --p3: #f8e6ec; --lagoon: #5c57a6; --lagoon-ink: #403c80; --lagoon-soft: #dedbf4; --lagoon-mid: #9d97da; --mist: #eceaf8; --link: #5c57a6; }
+:root[data-mood="2"] { --p1: #eff4fe; --p2: #dce7f8; --p3: #f6e4ee; --lagoon: #3d6ba6; --lagoon-ink: #294c7c; --lagoon-soft: #d7e4f7; --lagoon-mid: #80a8da; --mist: #e8eef9; --link: #3d6ba6; }
+:root[data-mood="4"] { --p1: #effcf6; --p2: #d6f2e8; --p3: #fdf3da; --lagoon: #147a60; --lagoon-ink: #0b5a46; --lagoon-soft: #cdf0e2; --lagoon-mid: #50c19c; --mist: #e5f6ef; --link: #147a60; }
+:root[data-mood="5"] { --p1: #fffaeb; --p2: #ffe9cd; --p3: #ffdbd4; --lagoon: #b04f1c; --lagoon-ink: #853910; --lagoon-soft: #ffe4c8; --lagoon-mid: #f3a75c; --mist: #fff1df; --link: #b04f1c; }
+:root[data-theme=dark][data-mood="1"] { --p1: #13112b; --p2: #1a1838; --p3: #261a35; --lagoon: #6a64bb; --lagoon-ink: #c9c4f5; --lagoon-soft: #2b2850; --lagoon-mid: #8f88dc; --mist: #1f1d3c; --link: #b3adf0; }
+:root[data-theme=dark][data-mood="2"] { --p1: #0e1628; --p2: #13203a; --p3: #231a30; --lagoon: #3f72b0; --lagoon-ink: #b4d0f5; --lagoon-soft: #1d3352; --lagoon-mid: #6d9bd6; --mist: #1a2743; --link: #9cc1f0; }
+:root[data-theme=dark][data-mood="4"] { --p1: #0a1a1c; --p2: #0e2526; --p3: #22231c; --lagoon: #1b8468; --lagoon-ink: #8fe6c8; --lagoon-soft: #143f35; --lagoon-mid: #45b492; --mist: #14302c; --link: #7bdcba; }
+:root[data-theme=dark][data-mood="5"] { --p1: #1c1316; --p2: #281a1c; --p3: #35201d; --lagoon: #b4552a; --lagoon-ink: #ffcfa3; --lagoon-soft: #4a2c1a; --lagoon-mid: #e29550; --mist: #33241f; --link: #ffb980; }
+:root[data-mood] .primary:not(.coral):hover { background: color-mix(in srgb, var(--lagoon) 86%, #000); }
+:root[data-mood] .new-chat:hover { background: color-mix(in srgb, var(--lagoon-soft) 88%, var(--lagoon)); }
+:root.mood-fade { transition: --p1 1.6s ease, --p2 1.6s ease, --p3 1.6s ease; }
+:root.mood-fade :is(.primary, .new-chat, .choice, .starters button, .nav a svg, .send) { transition: background-color 1.2s ease, color 1.2s ease; }
+
+.grow { position: fixed; z-index: 30; overflow: hidden; pointer-events: none; background-size: cover; will-change: left, top, width, height, opacity; }
+.grow img { width: 100%; height: 100%; object-fit: cover; }
+.toggles { display: grid; gap: .35rem; }
+.toggles label { margin: 0; } .toggles input { flex: none; width: 20px; height: 20px; }
+@media (prefers-reduced-motion: reduce) { :root.mood-fade { transition: none; } }

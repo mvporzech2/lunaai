@@ -5,15 +5,19 @@ import { z } from "zod";
 import * as db from "./db.ts";
 import { asksWho, guard, ownWords } from "./tozsamosc.ts";
 import * as life from "./life.ts";
+import { addGoal, savePlan } from "./plans.ts";
+import { modeHint, VOICE_HINT } from "./hints.ts";
 import { appData, notesPrompt, PROOF, systemPrompt, withoutClock } from "./prompts.ts";
 import { PROOF_EXAMPLES, tidy } from "./slownik.ts";
 import { isAboutTime } from "./zegar.ts";
 import { CATEGORIES, GENDERS, RELATIONSHIPS, type ChatAction, type ChatMeta, type Message, type SupportKind } from "../shared/types.ts";
 import { addDays, diffDays, isDate } from "../shared/cycle.ts";
 import { cleanTags, LOG_GROUPS, type LogGroup } from "../shared/log.ts";
-import { cleanLook, LOOK, LOOK_KEYS, lookLabel } from "../shared/look.ts";
-import { outfitNeed } from "../shared/wardrobe.ts";
-import { DATE_KINDS, dateTitle, daysIn } from "../shared/life.ts";
+import { PetName } from "./keep.ts";
+import { BREEDS, KINDS, PET_NAME_MAX, WEAR } from "../shared/wardrobe.ts";
+import { DATE_KINDS, dateTitle, daysIn, MOODS } from "../shared/life.ts";
+import { GOAL_ICONS } from "../shared/goals.ts";
+import type { Mode } from "../shared/modes.ts";
 import { AI_MODEL, AI_URL } from "./config.ts";
 
 // Luna 3.5 to nazwa w aplikacji; działa na NVIDIA Nemotron 3.5 Super VL 120B A12B (API zgodne z OpenAI).
@@ -37,8 +41,6 @@ function tool<S extends z.ZodType>(t: { name: string; description: string; input
   };
 }
 const keys = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
-/** Ubrań z Garderoby Luna nie proponuje, bo ktoś mógł ich jeszcze nie odblokować. */
-const worn = (k: (typeof LOOK_KEYS)[number]) => (keys(LOOK[k].options) as string[]).filter((o) => k !== "outfit" || !outfitNeed(o)) as [string, ...string[]];
 const short = (max: number) => z.string().trim().min(1).max(max);
 
 export async function buildTools(uid: string, today: string, emit: Pick<ChatEvents, "action" | "support">): Promise<Tool[]> {
@@ -104,20 +106,18 @@ export async function buildTools(uid: string, today: string, emit: Pick<ChatEven
       },
     }),
     tool({
-      name: "update_appearance",
-      description: "Zmienia wygląd postaci 3D użytkownika w zakładce Informacje. Podaj tylko cechy, które użytkownik właśnie opisał.",
-      inputSchema: z.object({ whose, ...Object.fromEntries(LOOK_KEYS.map((k) => [k, z.enum(worn(k)).optional()
-        .describe(`${LOOK[k].label}: ${worn(k).map((o) => `${o} = ${lookLabel(k, o)}`).join(", ")}`)])) }),
+      name: "change_axolotl",
+      description: "Zmienia odmianę albo imię aksolotla użytkownika. Tylko gdy użytkownik wprost o to prosi.",
+      inputSchema: z.object({ whose, name: short(PET_NAME_MAX).optional().describe("Nowe imię aksolotla"),
+        kind: z.enum(keys(BREEDS)).optional().describe(KINDS.map((k) => `${k} = ${WEAR.color.items[k].label}, ${BREEDS[k].text.toLowerCase()}`).join("; ")) }),
       run: async (i) => {
         if (i.whose !== "user") return NOT_USER;
-        const look = cleanLook(i);
-        if (!LOOK_KEYS.some((k) => look[k])) throw new Error("Nie podano żadnej cechy wyglądu.");
-        const now = (await db.getUser(uid)).look ?? {};
-        const changed = LOOK_KEYS.filter((k) => look[k] && look[k] !== now[k]);
-        if (!changed.length) return "Postać już tak wygląda.";
-        await db.updateLook(uid, look);
-        for (const k of changed) emit.action({ kind: "look", text: `${LOOK[k].label}: ${lookLabel(k, look[k]!)}` });
-        return "Postać zmieniona.";
+        const name = i.name === undefined ? undefined : PetName.parse(i.name);
+        if (!i.kind && !name) throw new Error("Nie podano odmiany ani imienia.");
+        await db.updatePet(uid, { color: i.kind, name });
+        if (i.kind) emit.action({ kind: "look", text: `Nowy aksolotl: ${WEAR.color.items[i.kind].label}` });
+        if (name) emit.action({ kind: "look", text: `Imię aksolotla: ${name}` });
+        return "Aksolotl zmieniony.";
       },
     }),
     tool({
@@ -151,6 +151,56 @@ export async function buildTools(uid: string, today: string, emit: Pick<ChatEven
         await life.saveFollowUp(uid, { kind: i.kind, title: i.title, question: i.question, date: i.date }, today);
         emit.action({ kind: "plan", text: i.kind === "plan" ? `Plan: ${i.title}` : `Wrócę do tego: ${i.title}` });
         return "Zaplanowano.";
+      },
+    }),
+    tool({
+      name: "make_plan",
+      description: "Zapisuje termin i układa plan przygotowań dzień po dniu. Dla sprawdzianu, egzaminu, kartkówki, prezentacji, projektu, zawodów, wyjazdu, przeprowadzki i każdej sprawy użytkownika z konkretnym dniem, do której trzeba się przygotować. Zastępuje wtedy plan_follow_up.",
+      inputSchema: z.object({
+        whose, title: short(80).describe("Krótka nazwa w mianowniku, np. „Sprawdzian z biologii”"), date: z.string().refine(isDate, "Data musi mieć format RRRR-MM-DD").describe("Dzień wydarzenia"),
+        question: short(160).describe("Jedno pytanie, które Luna zada dzień po wydarzeniu, np. „Jak poszedł Ci sprawdzian z biologii?”"),
+        steps: z.array(z.object({ date: z.string().refine(isDate, "Data musi mieć format RRRR-MM-DD"), text: short(140) })).min(1).max(8)
+          .describe("Od 2 do 7 małych kroków, każdy na 15 do 40 minut, rozłożonych od dziś do dnia przed wydarzeniem. Konkretne i dopasowane do tematu, zaczynają się od czasownika w trybie rozkazującym, np. „Powtórz budowę komórki i narysuj ją z pamięci”. Ostatni krok to lekka powtórka."),
+      }),
+      run: async (i) => {
+        if (i.whose !== "user") return NOT_USER;
+        if (diffDays(i.date, today) < 0) throw new Error("Data musi być w przyszłości.");
+        await life.saveFollowUp(uid, { kind: "plan", title: i.title, question: i.question, date: i.date }, today);
+        const { id, fresh } = await savePlan(uid, { title: i.title, date: i.date, steps: i.steps }, today);
+        if (fresh) emit.action({ kind: "todo", text: `Plan: ${i.title}`, id });
+        return fresh ? "Plan zapisany." : "Taki plan już jest.";
+      },
+    }),
+    tool({
+      name: "remind",
+      description: "Zapisuje przypomnienie na konkretny dzień. Tylko gdy użytkownik o to prosi („przypomnij mi”, „nie mogę zapomnieć”, „muszę jutro oddać”). Nie dla leków i nie na godzinę.",
+      inputSchema: z.object({ whose, date: z.string().refine(isDate, "Data musi mieć format RRRR-MM-DD"), text: short(100).describe("Co zrobić, w bezokoliczniku, np. „oddać książkę do biblioteki”") }),
+      run: async (i) => {
+        if (i.whose !== "user") return NOT_USER;
+        const { id, fresh } = await savePlan(uid, { title: i.text, date: i.date, simple: true, steps: [{ date: i.date, text: i.text }] }, today);
+        if (fresh) emit.action({ kind: "todo", text: `Przypomnę: ${i.text}`, id });
+        return "Zapisano.";
+      },
+    }),
+    tool({
+      name: "add_goal",
+      description: "Dodaje regularny cel do zakładki Cele. Tylko gdy użytkownik mówi, że chce coś robić regularnie albo prosi o dodanie celu, np. „chcę czytać codziennie”. Nigdy dla wagi, kalorii i diety.",
+      inputSchema: z.object({ whose, title: short(60).describe("Krótko, w bezokoliczniku, np. „Czytać 10 minut”"), icon: z.enum(keys(GOAL_ICONS)).describe(Object.entries(GOAL_ICONS).map(([k, l]) => `${k} = ${l}`).join(", ")), per_week: z.number().int().min(1).max(7).describe("Ile dni w tygodniu wystarczy; bez podanej liczby 4") }),
+      run: async (i) => {
+        if (i.whose !== "user") return NOT_USER;
+        if (await addGoal(uid, { title: i.title, icon: i.icon, perWeek: i.per_week })) emit.action({ kind: "goal", text: `Cel: ${i.title}` });
+        return "Zapisano.";
+      },
+    }),
+    tool({
+      name: "save_mood",
+      description: "Zapisuje dzisiejszy nastrój w Dzienniku. Tylko gdy użytkownik wprost prosi o zapisanie nastroju.",
+      inputSchema: z.object({ score: z.number().int().min(1).max(5).describe(MOODS.map((m, n) => `${n + 1} = ${m}`).join(", ")) }),
+      run: async (i) => {
+        const now = (await life.listMoods(uid, today)).find((m) => m.date === today);
+        await life.saveMood(uid, { date: today, score: i.score, factors: now?.factors ?? [], note: now?.note ?? "" });
+        emit.action({ kind: "mood", text: `Nastrój: ${MOODS[i.score - 1].toLowerCase()}` });
+        return "Zapisano.";
       },
     }),
     tool({
@@ -303,12 +353,12 @@ export async function complete(system: string, user: string): Promise<string> {
 }
 
 /** Jedno pytanie o zdjęcie. */
-export async function lookAt(system: string, url: string): Promise<string> {
-  const signal = AbortSignal.timeout(30_000);
+export async function lookAt(system: string, url: string, ask = "Oceń to zdjęcie.", room = 30): Promise<string> {
+  const signal = AbortSignal.timeout(room > 100 ? 90_000 : 30_000);
   try {
     const { choices: [choice] } = await patiently(signal, () => connection().chat.completions.create({
-      model: AI_MODEL, stream: false, max_tokens: 30, reasoning_effort: "none", temperature: 0,
-      messages: [{ role: "system", content: system }, { role: "user", content: [{ type: "text", text: "Oceń to zdjęcie." }, { type: "image_url", image_url: { url } }] }],
+      model: AI_MODEL, stream: false, max_tokens: room, reasoning_effort: "none", temperature: 0,
+      messages: [{ role: "system", content: system }, { role: "user", content: [{ type: "text", text: ask }, { type: "image_url", image_url: { url } }] }],
     }, { signal }));
     return choice?.message.content ?? "";
   } catch (e) {
@@ -367,11 +417,16 @@ function parts(text: string): string[] {
   }
   return list;
 }
+/** Pewne poprawki pisowni, linia po linii i bez ruszania znaków bloku. */
+const tidyBlock = (b: string) => (/^```[ \t]*(lista|quiz|wykres|por[oó]wnanie|kroki)/i.test(b) ? b.split("\n").map((l) => (l.includes("```") ? l : tidy(l))).join("\n") : b);
 /** Druga para oczu: poprawia język gotowej odpowiedzi. Część, która zawiedzie, zostaje z poprawkami ze słownika. */
 async function proofread(ai: OpenAI, text: string, user: db.User, signal: AbortSignal): Promise<string> {
   const wrap = (s: string) => `<wiadomosc>\n${s}\n</wiadomosc>`;
   const system = `${PROOF}\n\nPłeć odbiorcy: ${user.gender ? GENDERS[user.gender] : "nieznana"}.`;
   const examples = PROOF_EXAMPLES.flatMap(([bad, good]): ChatCompletionMessageParam[] => [{ role: "user", content: wrap(bad) }, { role: "assistant", content: good }]);
+  // Bloki interaktywne i kod omijają korektę modelu, bo każdy znak ma w nich znaczenie.
+  const bits = text.split(/(```[\s\S]*?(?:```|$))/).map((s) => s.trim()).filter(Boolean);
+  if (bits.length > 1 || bits[0]?.startsWith("```")) return (await Promise.all(bits.map((b) => (b.startsWith("```") ? tidyBlock(b) : proofread(ai, b, user, signal))))).join("\n\n");
   return (await Promise.all(parts(tidy(text)).map(async (part) => {
     if (words(part).length < 5) return part;
     try {
@@ -388,7 +443,7 @@ async function proofread(ai: OpenAI, text: string, user: db.User, signal: AbortS
   }))).join("\n\n");
 }
 
-export async function chat(user: db.User, history: Message[], today: string, events: ChatEvents, signal: AbortSignal, zone?: string, extra: { photos?: Map<string, string>; hint?: string } = {}): Promise<{ text: string; meta: ChatMeta }> {
+export async function chat(user: db.User, history: Message[], today: string, events: ChatEvents, signal: AbortSignal, zone?: string, extra: { photos?: Map<string, string>; hint?: string; mode?: Mode; /** Rozmowa na głos: krótko, od razu i bez korekty, bo Luna już to mówi. */ voice?: boolean } = {}): Promise<{ text: string; meta: ChatMeta }> {
   const ai = connection();
 
   let text = "";
@@ -430,19 +485,21 @@ export async function chat(user: db.User, history: Message[], today: string, eve
       : "\n\nJeśli ostatnia wiadomość podaje termin, jest to POCZĄTEK okresu, o którego końcu użytkowniczka pisała wcześniej. Nie podawaj dat ani nie pisz o zapisywaniu, tylko krótko podziękuj i zapytaj, jak się czuje.";
     // Po pytaniu Luny następne dwie odpowiedzi są bez pytań. Wyjątkiem jest bezpieczeństwo.
     const asked = recent.filter((m) => m.role === "assistant").slice(-2).some((m) => m.content.includes("?"));
-    const quiet = asked && !ask ? "\n\nW jednej z ostatnich wiadomości już pytałaś. Tym razem nie zadawaj żadnego pytania: rozwiń temat od siebie i zakończ zdaniem oznajmującym. Wyjątek: niebezpieczeństwo, gdy musisz zapytać, czy ta osoba jest bezpieczna." : "";
+    const quiet = asked && !ask && (!extra.mode || extra.mode === "vent") ? "\n\nW jednej z ostatnich wiadomości już pytałaś. Tym razem nie zadawaj żadnego pytania: rozwiń temat od siebie i zakończ zdaniem oznajmującym. Wyjątek: niebezpieczeństwo, gdy musisz zapytać, czy ta osoba jest bezpieczna." : "";
     const timely = isAboutTime(said.at(-1) ?? "");
     const focus = timely ? "" : "\n\nOstatnia wiadomość nie dotyczy czasu: nie wspominaj o godzinie, nocy, dniu tygodnia, dacie ani świętach.";
     const fresh = asked || recent.length > 2 ? "\n\nNie powtarzaj zdań, rad ani przykładów ze swoich wcześniejszych wiadomości w tej rozmowie. Dodaj coś nowego." : "";
     // Odpowiedź i notatki idą równolegle. Błąd notatek nie psuje rozmowy, ale mówimy o nim wprost.
-    notes = takeNotes(ai, tools, [{ role: "system", content: notesPrompt(user) }, ...withData(recent.slice(-5))], signal).catch((e) => {
+    // Kwestie z próby rozmowy to nie fakty, więc wtedy działają tylko narzędzia bezpieczeństwa.
+    const useful = extra.mode === "rehearse" ? tools.filter((t) => t.spec.type === "function" && ["show_support", "set_teen_mode"].includes(t.spec.function.name)) : tools;
+    notes = takeNotes(ai, useful, [{ role: "system", content: notesPrompt(user) }, ...withData(recent.slice(-5))], signal).catch((e) => {
       if (signal.aborted) return;
       console.error("Błąd notatek:", e instanceof Error ? e.message : e);
       action({ kind: "note", text: "Nie udało się zapisać notatek" });
     });
     // Bez fazy rozumowania odpowiedź zaczyna się od razu. Temperatura nie wpływa na szybkość, tylko na losowość.
     const stream = await patiently(signal, () => ai.chat.completions.create({
-      model: AI_MODEL, messages: [{ role: "system", content: systemPrompt(user) + focus + fresh + quiet + ask + seen + (extra.hint ?? "") }, ...withPhotos(withData(recent, timely ? data : withoutClock(data)))], stream: true,
+      model: AI_MODEL, messages: [{ role: "system", content: systemPrompt(user) + focus + fresh + quiet + ask + seen + (extra.hint ?? "") + modeHint(extra.mode) + (extra.voice ? VOICE_HINT : "") }, ...withPhotos(withData(recent, timely ? data : withoutClock(data)))], stream: true,
       max_tokens: 4096, reasoning_effort: "none", temperature: 0.4,
     }, { signal }));
     let finish = "", started = false;
@@ -459,7 +516,7 @@ export async function chat(user: db.User, history: Message[], today: string, eve
     if (!finish) throw new ChatFailure("Połączenie z Luną zostało przerwane. Spróbuj ponownie.");
     if (finish === "content_filter") push(`${text ? "\n\n" : ""}W tym nie mogę pomóc, ale chętnie porozmawiam o czymś innym.`);
     if (!text) throw new ChatFailure("Luna nie odpowiedziała. Spróbuj ponownie.");
-    const fixed = ownWords(await proofread(ai, text, user, signal), who);
+    const fixed = ownWords(extra.voice ? tidy(text) : await proofread(ai, text, user, signal), who);
     if (fixed !== text && !signal.aborted) { text = fixed; events.fix?.(fixed); }
     await notes;
   } catch (e) {

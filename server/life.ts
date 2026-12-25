@@ -2,6 +2,7 @@
 import { ObjectId } from "mongodb";
 import { collection, getSummary, hasHealth, listPeriods, type User } from "./db.ts";
 import { lettersReady } from "./keep.ts";
+import { listPlans } from "./plans.ts";
 import { yearOpen } from "../shared/year.ts";
 import { addDays, analyze } from "../shared/cycle.ts";
 import { moodAverage, todayCards, weekStart, type Card, type FollowUp, type ImportantDate, type Mood, type Today, type Week } from "../shared/life.ts";
@@ -44,9 +45,9 @@ export async function saveFollowUp(uid: string, f: Omit<FollowUp, "id">, today: 
 export const takeFollowUp = (uid: string, id: string) => follows().findOneAndDelete({ _id: id, user_id: uid });
 
 export async function cardsFor(u: User, today: string): Promise<Card[]> {
-  const [followUps, important, periods, letters] = await Promise.all([listFollowUps(u._id), listDates(u._id), hasHealth(u) ? listPeriods(u._id) : [], lettersReady(u._id, today)]);
+  const [followUps, important, periods, letters, plans] = await Promise.all([listFollowUps(u._id), listDates(u._id), hasHealth(u) ? listPeriods(u._id) : [], lettersReady(u._id, today), listPlans(u._id)]);
   const c = analyze(periods, today).current;
-  return todayCards({ today, followUps, dates: important, periodIn: c && !c.inPeriod && !c.late ? c.daysToNext : null, letters, year: yearOpen(today) });
+  return todayCards({ today, followUps, dates: important, periodIn: c && !c.inPeriod && !c.late ? c.daysToNext : null, letters, year: yearOpen(today), plans });
 }
 export async function getToday(u: User, today: string): Promise<Today> {
   const [cards, mood] = await Promise.all([cardsFor(u, today), moods().findOne({ user_id: u._id, date: today })]);

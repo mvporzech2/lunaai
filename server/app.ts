@@ -4,7 +4,6 @@ import * as db from "./db.ts";
 import { authRoutes, requireUser } from "./auth.ts";
 import { APP_URL } from "./config.ts";
 import { chat, ChatFailure, HISTORY } from "./ai.ts";
-import { cleanLook } from "../shared/look.ts";
 import { GENDERS, RELATIONSHIPS, type Gender, type Relationship } from "../shared/types.ts";
 import { diffDays, isDate } from "../shared/cycle.ts";
 import { cleanTags } from "../shared/log.ts";
@@ -15,10 +14,15 @@ import { lockRoutes, pinResetRoutes } from "./lock.ts";
 import { cronRoute, pushRoutes } from "./push.ts";
 import { makeWeek, MIN_MESSAGES } from "./weekly.ts";
 import { exportLearn, learnRoutes, learnTick } from "./learn.ts";
-import { exportKeep, keepRoutes, lockedOutfit } from "./keep.ts";
+import { exportKeep, keepRoutes, PetName } from "./keep.ts";
+import { bottleOpenRoutes, bottleRoutes, exportBottles } from "./bottles.ts";
+import { partyRoutes } from "./party.ts";
 import { exportTeams, teamRoutes } from "./teams.ts";
+import { listPlans, planRoutes } from "./plans.ts";
+import { TASK_HINT } from "./hints.ts";
+import { MODE_IDS } from "../shared/modes.ts";
 import { openYear, yearRoutes } from "./year.ts";
-import { outfitNeed } from "../shared/wardrobe.ts";
+import { cleanWear, NO_PROGRESS } from "../shared/wardrobe.ts";
 import { checkPhoto, dropPhoto, extraRoutes, listGoals, PHOTO, photoUrls, savePhoto } from "./extras.ts";
 
 const LIMIT = Number(process.env.DAILY_MESSAGE_LIMIT || 200);
@@ -41,12 +45,13 @@ app.use((req, res, next) => {
 const api = express.Router();
 app.use("/api", (_req, res, next) => { res.set("Cache-Control", "no-store"); next(); }, api);
 api.use("/health/import", express.json({ limit: "4mb" }));
-api.use("/chat", express.json({ limit: "400kb" }));
+api.use(["/chat", "/learn/read"], express.json({ limit: "400kb" }));
 api.use(express.json({ limit: "64kb" }));
 authRoutes(api);
 cronRoute(api);
 learnTick(api);
 pinResetRoutes(api);
+bottleOpenRoutes(api);
 api.use(requireUser);
 lockRoutes(api);
 
@@ -69,7 +74,9 @@ const profileFields = {
 };
 const Onboarding = z.object({
   ...profileFields, age: z.number("Podaj wiek.").int().min(0).max(120, "Sprawdź wiek."),
-  consent: z.literal(true, "Zgoda jest potrzebna, żeby prowadzić notatki."), parentConsent: z.boolean(), healthTab: z.boolean(), look: z.unknown().transform(cleanLook).transform(({ outfit, ...l }) => (outfit && !outfitNeed(outfit) ? { ...l, outfit } : l)),
+  consent: z.literal(true, "Zgoda jest potrzebna, żeby prowadzić notatki."), parentConsent: z.boolean(), healthTab: z.boolean(), petName: PetName.optional(),
+  // Na start można wybrać wszystko, czego nie trzeba odblokować.
+  wear: z.unknown().optional().transform((w) => cleanWear(w, NO_PROGRESS, "zima")),
 });
 const ProfilePatch = z.object({ ...profileFields, healthTab: z.boolean() }).partial();
 const firstIssue = (e: z.ZodError) => e.issues[0]?.message ?? "Sprawdź dane.";
@@ -101,17 +108,11 @@ api.patch("/me", async (req, res) => {
   await db.updateProfile(req.user._id, p.data);
   res.json(db.toMe(await db.getUser(req.user._id)));
 });
-api.patch("/look", async (req, res) => {
-  const look = cleanLook(req.body);
-  if (await lockedOutfit(req.user._id, look, localToday(req))) return bad(res, "To ubranie czeka jeszcze na odblokowanie w Garderobie.", 403);
-  await db.updateLook(req.user._id, look);
-  res.json(db.toMe(await db.getUser(req.user._id)));
-});
 api.get("/export", async (req, res) => {
   const id = req.user._id;
-  const [informacje, okresy, dziennik, conversations, nastroj, wazneDaty, plany, tygodnie, cele, nauka, zapisane, druzyny] = await Promise.all([db.getSummary(id), db.listPeriods(id), db.listLogs(id), db.listConversations(id), life.listMoods(id), life.listDates(id), life.listFollowUps(id), life.listWeeks(id), listGoals(id), exportLearn(id), exportKeep(id), exportTeams(id)]);
+  const [informacje, okresy, dziennik, conversations, nastroj, wazneDaty, plany, tygodnie, cele, nauka, zapisane, druzyny, planyPrzygotowan, butelki] = await Promise.all([db.getSummary(id), db.listPeriods(id), db.listLogs(id), db.listConversations(id), life.listMoods(id), life.listDates(id), life.listFollowUps(id), life.listWeeks(id), listGoals(id), exportLearn(id), exportKeep(id), exportTeams(id), listPlans(id), exportBottles(id)]);
   const rozmowy = await Promise.all(conversations.map(async (c) => ({ ...c, wiadomosci: await db.listMessages(id, c.id) })));
-  res.attachment("luna-moje-dane.json").json({ profil: db.toMe(req.user), informacje, wazneDaty, plany, nastroj, tygodnie, cele, nauka, ...zapisane, druzyny, okresy, dziennik, rozmowy });
+  res.attachment("luna-moje-dane.json").json({ profil: db.toMe(req.user), informacje, wazneDaty, plany, planyPrzygotowan, nastroj, tygodnie, cele, nauka, ...zapisane, butelki, druzyny, okresy, dziennik, rozmowy });
 });
 
 // ---------- dzień, nastrój, daty, tydzień ----------
@@ -171,6 +172,9 @@ learnRoutes(api, localToday);
 teamRoutes(api);
 extraRoutes(api, localToday, LIMIT);
 keepRoutes(api, localToday);
+bottleRoutes(api);
+partyRoutes(api);
+planRoutes(api, localToday);
 yearRoutes(api, localToday);
 
 // ---------- rozmowy ----------
@@ -182,14 +186,15 @@ api.get("/conversations/:id", async (req, res) => {
 });
 api.delete("/conversations/:id", async (req, res) => { await db.deleteConversation(req.user._id, req.params.id); res.json({ ok: true }); });
 
-const ChatBody = z.object({ conversationId: z.string().max(40).nullable(), text: z.string().trim().min(1, "Napisz coś.").max(8000, "Wiadomość jest za długa."), photo: z.string().max(350_000).regex(PHOTO, "Tego zdjęcia nie da się wysłać.").optional() });
+const ChatBody = z.object({ conversationId: z.string().max(40).nullable(), text: z.string().trim().min(1, "Napisz coś.").max(8000, "Wiadomość jest za długa."), photo: z.string().max(350_000).regex(PHOTO, "Tego zdjęcia nie da się wysłać.").optional(),
+  mode: z.enum(MODE_IDS).optional(), /** Zdjęcie zadania do wytłumaczenia krok po kroku. */ task: z.boolean().optional(), voice: z.boolean().optional() });
 const PHOTO_LIMIT = 20;
 const active = new Map<string, AbortController>();
 api.post("/chat", async (req, res) => {
   const body = ChatBody.safeParse(req.body);
   if (!body.success) return bad(res, firstIssue(body.error));
   const { user } = req;
-  const { text, conversationId, photo } = body.data;
+  const { text, conversationId, photo, mode, task, voice } = body.data;
   if (conversationId != null && !await db.ownsConversation(user._id, conversationId)) return bad(res, "Nie ma takiej rozmowy.", 404);
   // Krótko czekamy: po kliknięciu „Zatrzymaj” poprzednia odpowiedź może się jeszcze domykać.
   const lock = await db.lockChat(user._id, 6000);
@@ -211,7 +216,8 @@ api.post("/chat", async (req, res) => {
       }
       if (verdict === "selfharm") { crisis = true; hint = "\n\nUżytkownik dołączył zdjęcie, którego nie widzisz, bo może pokazywać samookaleczenie albo list pożegnalny. Zareaguj spokojnie i ciepło, zapytaj wprost, czy jest teraz bezpiecznie, i zachęć do kontaktu z człowiekiem pod numerem z zasad."; }
     }
-    conv = conversationId ?? await db.createConversation(user._id, text.length > 42 ? `${text.slice(0, 40).trimEnd()}…` : text);
+    conv = conversationId ?? await db.createConversation(user._id, text.length > 42 ? `${text.slice(0, 40).trimEnd()}…` : text, mode);
+    if (photo && !crisis) { if (task) hint = TASK_HINT; }
     if (photo && !crisis) photoId = await savePhoto(user._id, conv, photo);
     messageId = await db.addMessage(user._id, conv, "user", text, photoId ? { photo: photoId } : {});
   } catch (e) { await release(); if (e instanceof ChatFailure) return bad(res, e.message, 502); throw e; }
@@ -228,7 +234,7 @@ api.post("/chat", async (req, res) => {
     const photos = await photoUrls(user._id, history.slice(-7).flatMap((m) => m.meta.photo ?? []).slice(-2));
     const { text: answer, meta } = await chat(user, history, localToday(req), {
       text: (d) => send("text", d), fix: (t) => send("fix", t), action: (a) => send("action", a), support: (k) => send("support", k),
-    }, abort.signal, zoneOf(req), { photos, hint });
+    }, abort.signal, zoneOf(req), { photos, hint, voice, mode: await db.conversationMode(user._id, conv) });
     if (crisis) meta.support ??= "crisis";
     if (!await alive()) return;
     let saved: string | null = null;
@@ -243,6 +249,20 @@ api.post("/chat", async (req, res) => {
     await release();
     res.end();
   }
+});
+
+api.put("/conversations/:id/mode", async (req, res) => {
+  const mode = z.enum(MODE_IDS).nullable().safeParse(req.body?.mode);
+  if (!mode.success) return bad(res, "Nie ma takiego trybu.");
+  await db.setConversationMode(req.user._id, req.params.id, mode.data);
+  res.json({ ok: true });
+});
+const Ticks = z.object({ block: z.number().int().min(0).max(20), picked: z.array(z.number().int().min(-1).max(30)).max(40) });
+api.put("/messages/:id/ticks", async (req, res) => {
+  const p = Ticks.safeParse(req.body);
+  if (!p.success) return bad(res, "Nieprawidłowe dane.");
+  if (!await db.saveTicks(req.user._id, req.params.id, p.data.block, p.data.picked)) return bad(res, "Nie ma już tej wiadomości.", 404);
+  res.json({ ok: true });
 });
 
 // ---------- informacje ----------

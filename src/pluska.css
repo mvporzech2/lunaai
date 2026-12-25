@@ -1,11 +1,19 @@
-/* Pluska: odmiany kolorów i ruch rekwizytów */
-.pluska { --body: #ffb9bd; --head: #ffc6c8; --arm: #ffadb2; --tail: #f7a8b0; --belly: #ffe3da; --gill: #e8596a; --gill-line: #ff96a0; --cheek: #ff8a78; --moon: #ffc65c; --eye: #1d2a4b; --lips: #8c2f3b; }
-.pluska[data-color=mietowa] { --body: #9fe3c9; --head: #b2ecd5; --arm: #8fdabd; --tail: #86d2b4; --belly: #e6fbf1; --gill: #2f9f86; --gill-line: #6fcfb4; --cheek: #ff9f8c; --lips: #1f6b5a; }
-.pluska[data-color=blekitna] { --body: #9fd0f5; --head: #b3dcfa; --arm: #8fc5ef; --tail: #86bde8; --belly: #e6f4ff; --gill: #3f7fd6; --gill-line: #7fb0f0; --cheek: #ff9fb0; --lips: #27538f; }
-.pluska[data-color=lawendowa] { --body: #cbb8f5; --head: #d8c9fa; --arm: #bfa9f0; --tail: #b59eea; --belly: #f3edff; --gill: #7a55cf; --gill-line: #a98de8; --cheek: #ff96b4; --lips: #54379c; }
-.pluska[data-color=biala] { --body: #eef1f8; --head: #fafbff; --arm: #e2e7f2; --tail: #dde3f0; --belly: #fff; --gill: #ff8a9c; --gill-line: #ffc0ca; --cheek: #ffb0bb; --moon: #ffd98a; }
-.pluska[data-color=zlota] { --body: #ffd27a; --head: #ffde98; --arm: #ffc862; --tail: #f7bd55; --belly: #fff4d6; --gill: #e07a2f; --gill-line: #ffab66; --cheek: #ff8a5c; --moon: #fff; --lips: #8f4a14; }
-.pluska[data-color=nocna] { --body: #4a5590; --head: #5a67a8; --arm: #414b82; --tail: #3b4478; --belly: #8791cc; --gill: #9a7bd6; --gill-line: #c9b6f5; --cheek: #ff8fb0; --eye: #0d1330; --lips: #1d2450; --moon: #ffe29a; }
+/* Aksolotl: piętnaście odmian (--spot i --spot2 to kolory wzoru) i ruch rekwizytów */
+.pluska { --body: #ffb9bd; --head: #ffc6c8; --arm: #ffadb2; --tail: #f7a8b0; --belly: #ffe3da; --gill: #e8596a; --gill-line: #ff96a0; --cheek: #ff8a78; --moon: #ffc65c; --eye: #1d2a4b; --lips: #8c2f3b; --spot: #ff97a4; --spot2: #ffe0d2; }
+.pluska[data-color=mietowa] { --body: #9fe3c9; --head: #b2ecd5; --arm: #8fdabd; --tail: #86d2b4; --belly: #e6fbf1; --gill: #2f9f86; --gill-line: #6fcfb4; --cheek: #ff9f8c; --lips: #1f6b5a; --spot: #6ccfae; --spot2: #e2fbf0; }
+.pluska[data-color=blekitna] { --body: #9fd0f5; --head: #b3dcfa; --arm: #8fc5ef; --tail: #86bde8; --belly: #e6f4ff; --gill: #3f7fd6; --gill-line: #7fb0f0; --cheek: #ff9fb0; --lips: #27538f; --spot: #6fb2ec; --spot2: #4c94dc; }
+.pluska[data-color=lawendowa] { --body: #cbb8f5; --head: #d8c9fa; --arm: #bfa9f0; --tail: #b59eea; --belly: #f3edff; --gill: #7a55cf; --gill-line: #a98de8; --cheek: #ff96b4; --lips: #54379c; --spot: #a58ae6; --spot2: #f0e6ff; }
+.pluska[data-color=biala] { --body: #eef1f8; --head: #fafbff; --arm: #e2e7f2; --tail: #dde3f0; --belly: #fff; --gill: #ff8a9c; --gill-line: #ffc0ca; --cheek: #ffb0bb; --moon: #ffd98a; --spot: #a9c8ef; --spot2: #ffc4cf; }
+.pluska[data-color=zlota] { --body: #ffd27a; --head: #ffde98; --arm: #ffc862; --tail: #f7bd55; --belly: #fff4d6; --gill: #e07a2f; --gill-line: #ffab66; --cheek: #ff8a5c; --moon: #fff; --lips: #8f4a14; --spot: #a8602a; --spot2: #fff4d6; }
+.pluska[data-color=nocna] { --body: #4a5590; --head: #5a67a8; --arm: #414b82; --tail: #3b4478; --belly: #8791cc; --gill: #9a7bd6; --gill-line: #c9b6f5; --cheek: #ff8fb0; --eye: #0d1330; --lips: #1d2450; --moon: #ffe29a; --spot: #ffe29a; --spot2: #b9a4ff; }
+.pluska[data-color=malinowa] { --body: #f76f95; --head: #ff86a7; --arm: #ee5f87; --tail: #e2527b; --belly: #ffe1ea; --gill: #c2255c; --gill-line: #ffb3c8; --cheek: #ffe0e8; --moon: #ff86a7; --lips: #7d1238; --spot: #ffc9d8; --spot2: #d63a6b; }
+.pluska[data-color=arbuzowa] { --body: #7ccb74; --head: #8fd886; --arm: #6cbd65; --tail: #58a854; --belly: #ff7d8c; --gill: #ff6b7e; --gill-line: #ffc2ca; --cheek: #ff8f7a; --moon: #fff; --lips: #1f5b33; --spot: #3f9450; --spot2: #3a2230; }
+.pluska[data-color=kakaowa] { --body: #a8744f; --head: #b9845d; --arm: #9a6743; --tail: #875836; --belly: #f7e3cb; --gill: #6b3f26; --gill-line: #e7bf98; --cheek: #ff9f80; --moon: #ffd9a0; --eye: #2a1710; --lips: #4a2716; --spot: #f3dcc0; --spot2: #8a5a38; }
+.pluska[data-color=koralowa] { --body: #ff9a76; --head: #ffab8b; --arm: #f88a64; --tail: #ee7a54; --belly: #fff0e4; --gill: #14999a; --gill-line: #9be8e0; --cheek: #ff6f61; --moon: #52cfc8; --lips: #8f3420; --spot: #ffd9c4; --spot2: #14999a; }
+.pluska[data-color=panda] { --body: #f6f7fb; --head: #fff; --arm: #353b52; --tail: #353b52; --belly: #fff; --gill: #353b52; --gill-line: #8b93b0; --cheek: #ff9fb0; --moon: #9fe3c9; --lips: #353b52; --eye: #161a29; --eye-ring: #fff; --eye-line: #fff; --spot: #353b52; --spot2: #353b52; }
+.pluska[data-color=teczowa] { --body: #e8dcff; --head: #f3ecff; --arm: #b7a2f2; --tail: #8ad4f2; --belly: #fff; --gill1: #ff7f8f; --gill2: #ffc04d; --gill3: #5cc8a4; --gill: #ff7f8f; --gill-line: #fff0b8; --cheek: #ff7f9f; --moon: #ffd257; --lips: #6b3a86; --spot: #ff97a4; --spot2: #8ad4f2; }
+.pluska[data-color=kosmiczna] { --body: #2f2a63; --head: #3b3580; --arm: #2a2558; --tail: #241f4d; --belly: #6b5fc4; --gill: #ff7ac6; --gill-line: #ffe08a; --cheek: #ff7ac6; --moon: #ffe08a; --eye: #0c0a24; --eye-ring: #ffffff40; --eye-line: #e8e2ff; --lips: #110d30; --spot: #ff7ac6; --spot2: #52c7f2; }
+.pluska[data-color=ognista] { --body: #ff8a4c; --head: #ff9c5e; --arm: #f5752f; --tail: #e8601e; --belly: #ffeec9; --gill: #e03a2b; --gill-line: #ffc940; --cheek: #ff5a4c; --moon: #ffb21f; --lips: #7d2412; --spot: #e0402b; --spot2: #ffc940; }
 
 .pluska [class^=p-], .pluska [class^=p-] * { transform-box: fill-box; }
 .p-bubbles circle { fill: #bfeaf2; fill-opacity: .55; stroke: #fff; stroke-width: 2; animation: p-rise 3.6s ease-out infinite backwards; }
@@ -55,4 +63,11 @@
 .p-beat { transform-origin: 50% 50%; animation: p-beat .8s ease-in-out infinite; } @keyframes p-beat { 50% { scale: 1.13; } }
 .p-swirl { transform-origin: 50% 50%; animation: p-swirl 1.4s linear infinite; } @keyframes p-swirl { to { rotate: 360deg; } }
 .p-cape { transform-origin: 50% 0; animation: p-cape 2.6s ease-in-out infinite alternate; } @keyframes p-cape { from { transform: skewX(-3deg) scaleY(.98); } to { transform: skewX(4deg) scaleY(1.03); } }
+.pluska .p-food { transform-box: view-box; transform-origin: 0 0; animation: p-food 3.4s ease-in both; } .p-food > g { transform-box: fill-box; transform-origin: 50% 50%; animation: p-eaten 3.4s both; }
+@keyframes p-food { 0% { transform: translate(168px, 40px) scale(1.2); } 28%, 100% { transform: translate(100px, 104px) scale(1); } } @keyframes p-eaten { 0%, 27% { scale: 1; opacity: 1; } 34% { scale: .5; opacity: 1; } 38%, 100% { scale: 0; opacity: 0; } } .p-late circle { animation-fill-mode: backwards; animation-iteration-count: 2; opacity: 0; }
+.pluska .p-ball { transform-box: view-box; transform-origin: 0 0; animation: p-ball .9s cubic-bezier(.3, 0, .7, 1) infinite; } @keyframes p-ball { 0%, 100% { transform: translate(100px, 18px); animation-timing-function: cubic-bezier(.2, .7, .5, 1); } 50% { transform: translate(100px, -34px) rotate(180deg); animation-timing-function: cubic-bezier(.5, 0, .8, .3); } }
+.pluska .p-kiss { transform-box: view-box; transform-origin: 100px 108px; animation: p-kiss 2.6s ease-out both; } @keyframes p-kiss { 0%, 38% { transform: scale(0); opacity: 0; } 48% { transform: scale(.7); opacity: 1; } 100% { transform: translate(44px, -62px) scale(2.4) rotate(14deg); opacity: 0; } }
+.pluska .p-scrub { transform-box: view-box; transform-origin: 0 0; animation: p-scrub 1.6s ease-in-out infinite; } @keyframes p-scrub { 0%, 100% { transform: translate(62px, 58px) rotate(-14deg); } 50% { transform: translate(140px, 62px) rotate(16deg); } }
+.p-halo { animation: p-halo 2.6s ease-in-out infinite alternate; } @keyframes p-halo { from { transform: translateY(2px); } to { transform: translateY(-4px); } } .p-wings { transform-origin: 50% 60%; animation: p-wings 1.6s ease-in-out infinite alternate; } @keyframes p-wings { from { transform: scaleX(.86); } to { transform: scaleX(1.04); } }
+.pluska { overflow: visible; }
 @media (prefers-reduced-motion: reduce) { .p-sneeze, .p-flash, .p-comet { display: none; } }

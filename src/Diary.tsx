@@ -7,7 +7,7 @@ import { FACTORS, MOODS, moodAverage, moodEffects, type Mood, type Week, type We
 import { api, message, today as localToday } from "./api.ts";
 import { Face, MoodPicker } from "./Mood.tsx";
 import { BackToMore } from "./More.tsx";
-import { Orb, Page, useToast } from "./ui.tsx";
+import { Gen, Orb, Page, useToast } from "./ui.tsx";
 
 const fmt = (d: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("pl", { ...o, timeZone: "UTC" }).format(new Date(d));
 const comma = (n: number) => n.toFixed(1).replace(".", ",");
@@ -132,7 +132,7 @@ function Weeks({ data, onChange }: { data: Weekly; onChange: (w: Weekly) => void
       <AnimatePresence mode="wait" initial={false}>
         {ready && !busy ? <WeekCard key="card" w={ready} title="Twój tydzień" /> : (
           <motion.div key="make" className="week-card empty-week" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <Orb size={56} active={busy} /><h2>Twój tydzień</h2>
+            {busy ? <Gen size={56} /> : <Orb size={56} />}<h2>Twój tydzień</h2>
             <p>{busy ? "Czytam, co się działo…" : data.messages < 3 ? "Napisz do mnie kilka razy w tym tygodniu, a ułożę z tego krótkie podsumowanie." : "Mogę zebrać w jednym miejscu to, co ważne w tym tygodniu."}</p>
           </motion.div>
         )}

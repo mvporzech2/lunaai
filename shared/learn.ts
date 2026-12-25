@@ -22,6 +22,23 @@ export type LearnHome = { courses: CourseInfo[]; stars: Record<string, Record<st
 export const LEVELS = { start: "Od zera", some: "Coś już wiem", good: "Znam podstawy" } as const;
 export type Level = keyof typeof LEVELS;
 export const KEEP_DAYS = 7;
+/** Tyle znaków notatek mieści się w limicie modelu, który układa kurs. */
+export const NOTES_MAX = 6000;
+/** Akapity najbliższe tematowi działu. Całe notatki przy każdym dziale nie zmieściłyby się w limicie. */
+export function pickNotes(notes: string, about: string, max = 2200): string {
+  if (notes.length <= max) return notes;
+  const stem = (s: string) => new Set(plain(s).split(" ").filter((w) => w.length > 3).map((w) => w.slice(0, 5))), want = stem(about);
+  const parts = notes.split(/\n+/).flatMap((p) => p.match(/.{1,600}(?:\s|$)|.{1,600}/g) ?? []).map((text, i) => ({ text: text.trim(), i, score: [...stem(text)].filter((w) => want.has(w)).length / Math.sqrt(text.length + 40) }));
+  let left = max;
+  const taken = parts.toSorted((a, b) => b.score - a.score || a.i - b.i).filter((p) => p.text && p.text.length + 1 <= left && ((left -= p.text.length + 1), true));
+  return taken.sort((a, b) => a.i - b.i).map((p) => p.text).join("\n");
+}
+/** Próbny sprawdzian: ćwiczenia po równo z każdego działu. Łączenie w pary od razu zdradza wynik, więc odpada. */
+export function mockTest(units: Pick<Unit, "lessons">[], size = 12, random = Math.random): Exercise[] {
+  const piles = units.map((u) => shuffle(u.lessons.flatMap((l) => l.items).filter((e) => e.type !== "match"), random)), out: Exercise[] = [];
+  while (out.length < size && piles.some((p) => p.length)) for (const p of piles) { const e = p.pop(); if (e && out.length < size) out.push(e); }
+  return shuffle(out, random);
+}
 
 export const starsFor = (right: number, total: number) => (right >= total ? 3 : right >= total * 0.75 ? 2 : 1);
 /** Dni z rzędu. Jeden dzień przerwy niczego nie kasuje, tylko się nie liczy. */
