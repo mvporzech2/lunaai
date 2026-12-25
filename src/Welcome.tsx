@@ -117,13 +117,14 @@ export function Onboarding({ me, onDone }: { me: Me; onDone: (m: Me) => void }) 
       check: () => "",
     },
     {
-      title: "Ostatnia rzecz: Twoje dane", act: "lupa", react: "Świetny wybór, to będzie przyjaźń!", hint: "Notatki widzisz tylko Ty. W każdej chwili możesz je pobrać albo usunąć.",
+      title: "Ostatnia rzecz: Twoje dane", act: "lupa", react: "Świetny wybór, to będzie przyjaźń!", hint: "W każdej chwili możesz je pobrać albo usunąć w Profilu.",
       body: (
         <div className="consents">
           <label><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             <span>Zgadzam się, żeby Luna zapisywała notatki z rozmów, także o zdrowiu, związkach i samopoczuciu, oraz wysyłała ich treść do dostawcy modelu AI (NVIDIA), aby przygotować odpowiedź.</span></label>
           {years < 16 && <label><input type="checkbox" checked={parentConsent} onChange={(e) => setParentConsent(e.target.checked)} />
             <span>Mój rodzic lub opiekun wie o tym koncie i się na nie zgadza.</span></label>}
+          <p>Dostęp do konta, rozmów, wysłanych zdjęć i listów w butelce ma też administrator Luny.</p>
           <p>Rozmawiasz ze sztuczną inteligencją. Może się mylić i nie zastępuje lekarza ani psychologa.</p>
         </div>
       ),

@@ -52,10 +52,10 @@ export async function pinProblem(u: User, pin: unknown): Promise<[text: string, 
   return ok ? null : wait ? [`Za dużo prób. Spróbuj ponownie za ${wait} min.`, 429] : [pin === undefined ? "Wpisz obecny PIN." : "To nie ten PIN.", 400];
 }
 /** Po zmianie PIN-u pozostałe urządzenia od razu proszą o nowy. */
-const lockOthers = (uid: string, but = "") => sessions().updateMany({ user_id: uid, _id: { $ne: but } }, { $unset: { unlocked_until: "" } });
+const lockOthers = (uid: string, but = "") => sessions().updateMany({ user_id: uid, _id: { $ne: but } }, { $unset: { unlocked_until: "", admin_until: "" } });
 
 const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
-const maskEmail = (e: string) => e.replace(/^(.)(.*)(@.*)$/, (_, a: string, b: string, c: string) => a + "•".repeat(Math.min(6, Math.max(2, b.length))) + c);
+export const maskEmail = (e: string) => e.replace(/^(.)(.*)(@.*)$/, (_, a: string, b: string, c: string) => a + "•".repeat(Math.min(6, Math.max(2, b.length))) + c);
 async function newPin(pin: string) {
   const salt = randomBytes(16).toString("hex");
   return { salt, hash: (await derive(pin, salt, 32)).toString("hex"), size: pin.length, fails: 0, until: null };
@@ -101,7 +101,7 @@ export function lockRoutes(r: Router) {
     const { pin } = req.user;
     res.json({ name: req.user.name, size: pin?.size ?? null, passkey: !!pin && !!(await passkeys().findOne({ user_id: req.user._id })) });
   });
-  r.post("/lock", async (req, res) => { await sessions().updateOne({ _id: req.session._id }, { $unset: { unlocked_until: "" } }); res.json({ ok: true }); });
+  r.post("/lock", async (req, res) => { await sessions().updateOne({ _id: req.session._id }, { $unset: { unlocked_until: "", admin_until: "" } }); res.json({ ok: true }); });
   r.post("/lock/open", async (req, res) => {
     const problem = await pinProblem(req.user, req.body?.pin);
     if (problem) return bad(res, ...problem);

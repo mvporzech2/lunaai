@@ -4,12 +4,13 @@ import * as db from "./db.ts";
 import { authRoutes, requireUser } from "./auth.ts";
 import { APP_URL } from "./config.ts";
 import { chat, ChatFailure, HISTORY } from "./ai.ts";
-import { GENDERS, RELATIONSHIPS, type Gender, type Relationship } from "../shared/types.ts";
 import { diffDays, isDate } from "../shared/cycle.ts";
 import { cleanTags } from "../shared/log.ts";
 import { DATE_KINDS, daysIn, FACTORS, weekStart, type DateKind, type Factor } from "../shared/life.ts";
 import * as life from "./life.ts";
 import { safeZone } from "./zegar.ts";
+import { adminRoutes } from "./admin.ts";
+import { firstIssue, MIN_AGE, profileFields } from "./profil.ts";
 import { lockRoutes, pinProblem, pinResetRoutes } from "./lock.ts";
 import { cronRoute, pushRoutes } from "./push.ts";
 import { makeWeek, MIN_MESSAGES } from "./weekly.ts";
@@ -26,7 +27,6 @@ import { cleanWear, NO_PROGRESS } from "../shared/wardrobe.ts";
 import { checkPhoto, dropPhoto, extraRoutes, listGoals, PHOTO, photoUrls, savePhoto } from "./extras.ts";
 
 const LIMIT = Number(process.env.DAILY_MESSAGE_LIMIT || 200);
-const MIN_AGE = 13;
 /** Samo API, wspólne dla zwykłego serwera (index.ts) i Vercel (api/index.ts). Nie importuj tu Vite ani lokalnej bazy. */
 export const app = express();
 app.disable("x-powered-by");
@@ -73,12 +73,6 @@ const past = (d: string, today: string) => isDate(d) && d <= today && d >= "1950
 /** Strefa czasowa przeglądarki, żeby Luna znała godzinę użytkownika, a nie serwera. */
 const zoneOf = (req: Request) => safeZone(req.get("x-zone"));
 
-const profileFields = {
-  name: z.string().trim().min(1, "Podaj imię.").max(40),
-  gender: z.enum(Object.keys(GENDERS) as Gender[], "Wybierz płeć."),
-  height: z.number("Podaj wzrost.").int().min(80, "Sprawdź wzrost.").max(250, "Sprawdź wzrost."),
-  relationship: z.enum(Object.keys(RELATIONSHIPS) as Relationship[], "Wybierz status związku."),
-};
 const Onboarding = z.object({
   ...profileFields, age: z.number("Podaj wiek.").int().min(0).max(120, "Sprawdź wiek."),
   consent: z.literal(true, "Zgoda jest potrzebna, żeby prowadzić notatki."), parentConsent: z.boolean(), healthTab: z.boolean(), petName: PetName.optional(),
@@ -86,7 +80,6 @@ const Onboarding = z.object({
   wear: z.unknown().optional().transform((w) => cleanWear(w, NO_PROGRESS, "zima")),
 });
 const ProfilePatch = z.object({ ...profileFields, healthTab: z.boolean() }).partial();
-const firstIssue = (e: z.ZodError) => e.issues[0]?.message ?? "Sprawdź dane.";
 
 api.get("/me", (req, res) => { res.json(db.toMe(req.user)); });
 api.post("/onboarding", async (req, res) => {
@@ -98,17 +91,22 @@ api.post("/onboarding", async (req, res) => {
   if (!await db.saveOnboarding(req.user._id, { ...p.data, healthTab: p.data.healthTab && p.data.gender === "female" })) return bad(res, "Profil jest już uzupełniony.", 409);
   res.json(db.toMe(await db.getUser(req.user._id)));
 });
+async function removeAccount(uid: string): Promise<boolean> {
+  // Trwająca odpowiedź mogłaby jeszcze coś zapisać, więc najpierw ją kończymy.
+  // Blokada jest w bazie, bo na Vercel odpowiedź może powstawać w innej instancji.
+  active.get(uid)?.abort();
+  if (!await db.lockChat(uid, 30_000)) return false;
+  await db.deleteUser(uid);
+  return true;
+}
 api.delete("/account", async (req, res) => {
   const problem = await pinProblem(req.user, req.body?.current);
   if (problem) return bad(res, ...problem);
-  // Trwająca odpowiedź mogłaby jeszcze coś zapisać, więc najpierw ją kończymy.
-  // Blokada jest w bazie, bo na Vercel odpowiedź może powstawać w innej instancji.
-  active.get(req.user._id)?.abort();
-  if (!await db.lockChat(req.user._id, 30_000)) return bad(res, "Luna jeszcze odpowiada. Spróbuj ponownie za chwilę.", 409);
-  await db.deleteUser(req.user._id);
+  if (!await removeAccount(req.user._id)) return bad(res, "Luna jeszcze odpowiada. Spróbuj ponownie za chwilę.", 409);
   res.clearCookie("luna_session", { path: "/" }).json({ ok: true });
 });
 api.use((req, res, next) => { if (req.user.consent_at) next(); else bad(res, "Najpierw uzupełnij profil.", 403); });
+adminRoutes(api, removeAccount);
 
 // Wieku nie da się zmienić z aplikacji: inaczej nastolatek wyłączyłby ochronę jednym kliknięciem.
 api.patch("/me", async (req, res) => {

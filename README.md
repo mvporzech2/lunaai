@@ -40,7 +40,13 @@ Czat z AI, który sam prowadzi notatki o Twoim życiu. Na pasku: Rozmowa (także
 
 Każda wiadomość to dwa równoległe zapytania, odpowiedź i notatki, a potem krótka korekta języka (do 4 zapytań, po jednym na część odpowiedzi). Styl na żywym modelu sprawdzisz przez `npm run rozmowy`. Krótkie awarie API są ponawiane przez ok. 20 s.
 
-Wiek można poprawić tylko z serwera: `npm run set-age -- adres@email 19`.
+Wiek poprawia administrator w panelu albo z serwera: `npm run set-age -- adres@email 19`.
+
+## Panel administratora
+
+Przycisk „Admin panel” jest na dole zakładki Inne i widzi go tylko konto Google administratora. O dostępie decyduje serwer przy każdym zapytaniu (`server/admin.ts`): właściwy adres, odblokowana aplikacja i PIN podany w ciągu ostatnich 15 minut. Wszyscy inni dostają 404.
+
+W `server/config.ts` jest skrót SHA-256 adresu. Inne konto można wskazać zmienną `ADMIN_EMAIL`. Każde zajrzenie do cudzych danych i każda zmiana trafiają do dziennika `admin_log` na rok. Kalendarza zdrowia, notatek i listów do siebie panel nie pokazuje.
 
 ## Testy
 

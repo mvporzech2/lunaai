@@ -21,7 +21,7 @@ export type Me = {
   name: string; gender: Gender | null; age: number | null; height: number | null; relationship: Relationship | null;
   minor: boolean; hasHealth: boolean;
   /** Czy aplikacja jest zablokowana PIN-em i czy powiadomienia mogą pokazywać szczegóły. */
-  pin: boolean; pushDetails: boolean;
+  pin: boolean; pushDetails: boolean; /** Tylko dla konta administratora: pokazuje wejście do panelu. O dostępie i tak decyduje serwer. */ admin?: boolean;
   style: Style; /** Odmiana i ubranie aksolotla. */ wear: FullWear; /** bond: zebrane serduszka. */ pet: { name: string; bond: number };
 };
 export type Fact = { id: string; category: Category; label: string; value: string };

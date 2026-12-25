@@ -1,5 +1,6 @@
 import type { ChatAction, SupportKind } from "../shared/types.ts";
 import type { Mode } from "../shared/modes.ts";
+import type { Block } from "../shared/admin.ts";
 
 export class ApiError extends Error {
   status: number;
@@ -24,6 +25,7 @@ const request = async (method: string, path: string, body?: unknown, signal?: Ab
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     if (res.status === 423) dispatchEvent(new Event("luna-lock"));
+    if (data?.blocked) dispatchEvent(new CustomEvent<Block>("luna-blocked", { detail: data.blocked }));
     throw new ApiError(data?.error ?? "Coś poszło nie tak. Spróbuj ponownie.", res.status);
   }
   return res;

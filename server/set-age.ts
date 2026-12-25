@@ -9,6 +9,6 @@ if (!email || !Number.isInteger(age) || age < 13 || age > 120) {
   process.exit(1);
 }
 await openDatabase();
-console.log(await adminSetAge(email, age) ? "Zapisano." : "Nie ma takiego konta.");
+console.log(await adminSetAge({ email }, age) ? "Zapisano." : "Nie ma takiego konta.");
 await close();
 process.exit(0);

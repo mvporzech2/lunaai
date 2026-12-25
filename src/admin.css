@@ -1,0 +1,23 @@
+.admin > .back-more { justify-content: flex-start; }
+.admin-gate { max-width: 420px; margin: 2rem auto; display: grid; justify-items: center; gap: .9rem; text-align: center; } .admin-gate > svg { color: var(--link); } .admin-gate form { width: 100%; text-align: left; } .admin-gate .primary { justify-self: stretch; }
+.admin > .admin-head, .admin > form.card, .admin-notes .card { width: 100%; max-width: none; }
+.admin-tabs { margin: 1.1rem 0; }
+.admin-count { display: flex; align-items: center; gap: .5rem; margin-bottom: .8rem; }
+.admin-list, .admin-notes { display: grid; gap: .6rem; }
+.admin-list button { width: 100%; display: flex; align-items: center; gap: 1rem; min-height: 64px; padding: .7rem 1.1rem; text-align: left; border-radius: 20px; background: var(--card); box-shadow: var(--shadow); } .admin-list button:hover { background: var(--mist-2); } .admin-list svg { flex: none; color: var(--muted); }
+.admin-who { flex: 1; min-width: 0; display: grid; } .admin-who :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .admin small, .admin time { color: var(--muted); font-size: .85rem; }
+.admin-said { text-align: right; flex: none; }
+.admin-badges { display: flex; flex-wrap: wrap; gap: .35rem; justify-content: flex-end; } .admin-head .admin-badges { justify-content: flex-start; margin-top: .5rem; }
+.admin-badges i { font-style: normal; font-size: .8rem; font-weight: 600; padding: .2rem .65rem; border-radius: 99px; background: var(--mist); } .admin-badges [data-kind=block] { background: var(--coral-soft); color: var(--coral-ink); } .admin-badges [data-kind=minor] { background: var(--sun-soft); color: var(--sun-ink); } .admin-badges [data-kind=admin] { background: var(--lagoon-soft); color: var(--lagoon-ink); }
+.admin-more { margin: 1rem auto 0; display: block; }
+.admin-head { display: grid; gap: 1.1rem; margin-top: .6rem; } .admin-head h1, .admin-head p { overflow-wrap: anywhere; }
+.admin-head dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .8rem; } .admin-head dt { color: var(--muted); font-size: .85rem; } .admin-head dd { font-weight: 600; }
+.admin-open { min-height: 100dvh; scroll-margin-top: .5rem; }
+.admin-two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.admin-talk { list-style: none; display: grid; gap: .9rem; margin-top: 1rem; } .admin-talk li { max-width: min(640px, 88%); display: grid; gap: .3rem; justify-self: start; } .admin-talk li[data-mine=true] { justify-self: end; justify-items: end; }
+.admin-talk p { padding: .75rem 1.05rem; border-radius: 6px 20px 20px; background: var(--card); box-shadow: var(--shadow); white-space: pre-wrap; overflow-wrap: anywhere; } .admin-talk [data-mine=true] p { border-radius: 20px 6px 20px 20px; background: var(--bubble); color: var(--on-bubble); }
+.admin-talk img { max-width: min(260px, 100%); max-height: 260px; border-radius: 16px; display: block; } .admin-talk em { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .88rem; font-style: normal; }
+.admin-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .9rem; } .admin-photos li { display: grid; gap: .35rem; } .admin-photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 18px; background: var(--mist); display: block; }
+.admin-notes li { display: grid; gap: .5rem; } .admin-notes p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-log { display: grid; margin-top: .8rem; } .admin-log li { display: flex; align-items: flex-start; gap: .7rem; padding: .7rem .2rem; border-bottom: 1px solid var(--line); } .admin-log svg { flex: none; margin-top: .2rem; color: var(--muted); } .admin-log span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .admin-log span small { display: block; } .admin-log time { flex: none; }
+@media (max-width: 640px) { .admin-list button { flex-wrap: wrap; gap: .3rem .8rem; } .admin-list .admin-badges { order: 4; flex-basis: 100%; justify-content: flex-start; } .admin-list .admin-badges:empty { display: none; } .admin-log li { flex-wrap: wrap; } .admin-log time { flex-basis: 100%; padding-left: 1.75rem; } }

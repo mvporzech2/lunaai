@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, Response, Router } from "express";
 import { CodeChallengeMethod, OAuth2Client } from "google-auth-library";
-import { createSession, deleteSession, openSession, upsertUser, type SessionDoc, type User } from "./db.ts";
+import { blockOf, createSession, deleteSession, openSession, upsertUser, type SessionDoc, type User } from "./db.ts";
 import { APP_URL, PROD } from "./config.ts";
 
 const DEV_LOGIN = !PROD && process.env.DEV_LOGIN === "1";
@@ -25,6 +25,8 @@ export async function requireUser(req: Request, res: Response, next: NextFunctio
   const token = cookies(req).luna_session;
   const found = token && await openSession(hash(token));
   if (!found) { res.status(401).json({ error: "Zaloguj się ponownie." }); return; }
+  const block = blockOf(found.user);
+  if (block) { res.status(403).json({ error: "To konto jest zablokowane.", blocked: block }); return; }
   Object.assign(req, found);
   next();
 }

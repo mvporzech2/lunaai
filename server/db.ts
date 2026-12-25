@@ -5,6 +5,8 @@ import { addDays, diffDays, type Period } from "../shared/cycle.ts";
 import type { DayLog } from "../shared/log.ts";
 import { STYLE, type Style } from "../shared/keep.ts";
 import type { Mode } from "../shared/modes.ts";
+import type { Block } from "../shared/admin.ts";
+import { ADMIN } from "./config.ts";
 import { petName, seasonOf, wearNow, type Progress, type Wear } from "../shared/wardrobe.ts";
 
 // ---------- kolekcje ----------
@@ -15,12 +17,13 @@ export type User = {
   chat_lock?: { id: string; until: Date };
   pin?: { salt: string; hash: string; /** Ile pól pokazać na ekranie blokady. Starsze PIN-y dostają to przy pierwszym odblokowaniu. */ size?: number; fails: number; until: Date | null };
   pin_reset?: { hash: string; until: Date; sent_at: Date };
+  /** Blokada z panelu administratora. until: null to blokada na stałe. */ blocked?: { until: Date | null; reason: string; at: Date };
   push_details?: boolean; reminded_on?: string;
   style?: Style; wear?: Wear; /** Rekordy, dzięki którym zdobyte rzeczy z garderoby nie znikają. */ earned?: Partial<Progress>;
   /** Aksolotl: imię nadane przez właściciela oraz serduszka, czyli więź. */ pet_name?: string; bond?: { n: number; day: string; today: number };
 };
 type Owned = { _id: string; user_id: string };
-export type SessionDoc = { _id: string; user_id: string; expires_at: Date; unlocked_until?: Date; challenge?: string };
+export type SessionDoc = { _id: string; user_id: string; expires_at: Date; unlocked_until?: Date; /** Do kiedy otwarty jest panel administratora. */ admin_until?: Date; challenge?: string };
 type ConversationDoc = Owned & { title: string; updated_at: Date; mode?: Mode };
 type MessageDoc = Owned & { conversation_id: string; role: "user" | "assistant"; content: string; meta: ChatMeta; created_at: Date };
 type UsageDoc = { _id: string; user_id: string; count: number; expires_at: Date };
@@ -51,7 +54,7 @@ const INDEXES: [string, Record<string, 1 | -1>, CreateIndexesOptions?][] = [
   ["dates", { user_id: 1, key: 1 }, UNIQUE],
   ["follow_ups", { user_id: 1, key: 1 }, UNIQUE],
   ["weeks", { user_id: 1, week: 1 }, UNIQUE],
-  ["courses", { status: 1, next_at: 1 }], ["push", { user_id: 1 }], ["passkeys", { user_id: 1 }], ["goals", { user_id: 1 }], ["learn_stats", { user_id: 1 }], ["letters", { user_id: 1, open_on: 1 }],
+  ["users", { created_at: -1 }], ["admin_log", { expires_at: 1 }, EXPIRES], ["courses", { status: 1, next_at: 1 }], ["push", { user_id: 1 }], ["passkeys", { user_id: 1 }], ["goals", { user_id: 1 }], ["learn_stats", { user_id: 1 }], ["letters", { user_id: 1, open_on: 1 }],
   ["favorites", { user_id: 1, message_id: 1 }, UNIQUE], ["plans", { user_id: 1, key: 1 }, UNIQUE], ["bottles", { user_id: 1, sent_at: -1 }], ["bottles", { expires_at: 1 }, EXPIRES],
   ["team_members", { team: 1, seat: 1 }, UNIQUE], ["team_members", { team: 1, nick: 1 }, UNIQUE], ["teams", { expires_at: 1 }, EXPIRES],
   // Zdjęcia, kursy i ich postępy MongoDB kasuje sama po terminie.
@@ -91,11 +94,15 @@ export function currentAge(u: Pick<User, "age" | "age_set_at">): number | null {
 export const isMinor = (u: User) => u.teen_flag || (currentAge(u) ?? 0) < 18;
 /** Zakładka Zdrowie: tylko konta kobiet, i tylko gdy ją wybrały. */
 export const hasHealth = (u: User) => u.gender === "female" && u.health_tab;
+/** Adres pochodzi z Google przy logowaniu i w aplikacji nie da się go zmienić, także z panelu. */
+export const isAdmin = (u: User) => !!u.email && createHash("sha256").update(u.email.trim().toLowerCase()).digest("hex") === ADMIN;
+/** Trwająca blokada konta albo null. */
+export const blockOf = (u: User): Block | null => (u.blocked && (!u.blocked.until || u.blocked.until > new Date()) ? { until: u.blocked.until?.toISOString() ?? null, reason: u.blocked.reason } : null);
 const petOf = (u: User) => { const wear = wearNow(u.wear ?? {}, seasonOf(new Date().toISOString())); return { wear, pet: { name: petName(u.pet_name, wear), bond: u.bond?.n ?? 0 } }; };
 export const toMe = (u: User): Me => ({
   email: u.email, picture: u.picture, onboarded: !!u.consent_at, name: u.name, gender: u.gender, age: currentAge(u),
   height: u.height, relationship: u.relationship, minor: isMinor(u), hasHealth: hasHealth(u),
-  pin: !!u.pin, pushDetails: !!u.push_details, style: { ...STYLE, ...u.style }, ...petOf(u),
+  pin: !!u.pin, pushDetails: !!u.push_details, style: { ...STYLE, ...u.style }, ...petOf(u), ...(isAdmin(u) && { admin: true }),
 });
 
 export async function getUser(id: string): Promise<User> {
@@ -133,8 +140,8 @@ export async function updatePet(id: string, p: { color?: Wear["color"]; name?: s
   if (Object.keys(set).length) await users.updateOne({ _id: id }, { $set: set as Partial<User> });
 }
 export const setTeenFlag = (id: string) => users.updateOne({ _id: id }, { $set: { teen_flag: true } });
-export const adminSetAge = async (email: string, age: number) =>
-  (await users.updateMany({ email }, { $set: { age, age_set_at: new Date(), teen_flag: false } })).matchedCount;
+export const adminSetAge = async (who: { email: string } | { _id: string }, age: number) =>
+  (await users.updateMany(who, { $set: { age, age_set_at: new Date(), teen_flag: false } })).matchedCount;
 // Jedna odpowiedź naraz na osobę. Blokada jest w bazie, więc działa też między instancjami serwera,
 // a termin ważności zwalnia ją, gdyby instancja padła w trakcie. Musi być dłuższy niż maxDuration w vercel.json.
 const LOCK_MS = 320_000;

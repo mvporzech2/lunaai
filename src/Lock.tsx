@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { Delete, Fingerprint, MailCheck, MonitorSmartphone } from "lucide-react";
 import { browserSupportsWebAuthn, platformAuthenticatorIsAvailable, startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import type { Me } from "../shared/types.ts";
+import type { Block } from "../shared/admin.ts";
 import { api, message } from "./api.ts";
 import { Logo, Modal, useToast, Waves } from "./ui.tsx";
 import { sure } from "./Ask.tsx";
@@ -23,6 +24,23 @@ export function useAutoLock(enabled: boolean, onLock: () => void) {
     document.addEventListener("visibilitychange", change);
     return () => document.removeEventListener("visibilitychange", change);
   }, [enabled, onLock]);
+}
+
+/** Konto zablokowane z panelu administratora. */
+export function BlockedScreen({ block, onRetry, onLogout }: { block: Block; onRetry: () => void; onLogout: () => void }) {
+  return (
+    <main className="login lock">
+      <Waves />
+      <div className="lock-card reset-card">
+        <Logo size={72} />
+        <h1>Konto jest zablokowane</h1>
+        <p className="muted">{block.until ? `Blokada kończy się ${new Intl.DateTimeFormat("pl", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(block.until))}. Twoje dane czekają na koncie.` : "Blokada jest na stałe."}</p>
+        {block.reason && <p>Powód: {block.reason}</p>}
+        <button className="primary" onClick={onRetry}>Sprawdź ponownie</button>
+        <button className="quiet" onClick={onLogout}>Wyloguj się</button>
+      </div>
+    </main>
+  );
 }
 
 /** size: ile cyfr ma PIN. Brak przy PIN-ach sprzed tej zmiany, do pierwszego odblokowania. */

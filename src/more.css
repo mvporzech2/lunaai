@@ -7,6 +7,8 @@
 .center-in { display: grid; place-items: center; min-height: 200px; }
 .small-note { font-size: .88rem; margin-top: .9rem; }
 .small-note a { color: var(--link); font-weight: 600; }
+.who-sees { margin-block: 1rem; }
+.admin-door { display: flex; width: fit-content; margin: 1.6rem auto 0; min-height: 52px; padding: .6rem 1.6rem; }
 .back-more { display: inline-flex; width: fit-content; align-items: center; gap: .4rem; min-height: 44px; color: var(--link); font-weight: 600; }
 .page > .back-more { display: flex; width: 100%; justify-content: flex-start; margin-bottom: .2rem; }
 .page.info > .back-more { grid-column: 1 / -1; order: -1; }

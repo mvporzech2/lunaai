@@ -60,7 +60,7 @@ export function BottlePage({ me }: { me: Me }) {
         <aside className="desk-side">
           <section className="bottle-peek"><BottleArt paper={paper} size={210} /><Pluska size={130} act="macha" /></section>
           <section><h2>Papeteria</h2><PaperTiles value={paper} onPick={setPaper} /></section>
-          <p className="muted">List przeczyta każdy, kto ma link, więc nie wpisuj haseł ani adresów. Przed wysłaniem sprawdzam, czy nikogo nie skrzywdzi. Butelka pływa {BOTTLE_DAYS} dni.</p>
+          <p className="muted">List przeczyta każdy, kto ma link, więc nie wpisuj haseł ani adresów. Może go też zobaczyć administrator Luny. Przed wysłaniem sprawdzam, czy nikogo nie skrzywdzi. Butelka pływa {BOTTLE_DAYS} dni.</p>
         </aside>
       </div>
       {!list ? <Waiting rows={2} /> : !!list.length && <section><h2>Twoje butelki</h2><ul className="fleet">{list.map((b, i) => (

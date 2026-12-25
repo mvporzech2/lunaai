@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { Me } from "../shared/types.ts";
 import type { Today } from "../shared/life.ts";
+import type { Block } from "../shared/admin.ts";
 import { api, ApiError, message } from "./api.ts";
 import { Logo, Orb, ToastProvider } from "./ui.tsx";
 import { Login, Onboarding } from "./Welcome.tsx";
 import { Chat, forgetDraft, useChat, type Day } from "./Chat.tsx";
 import { DiaryPage } from "./Diary.tsx";
-import { isFreshTab, LockScreen, markOpen, PinReset, useAutoLock } from "./Lock.tsx";
+import { BlockedScreen, isFreshTab, LockScreen, markOpen, PinReset, useAutoLock } from "./Lock.tsx";
 import { forgetNotes } from "./notes.ts";
 import { pushOff } from "./push.ts";
 import { InfoPage } from "./Info.tsx";
@@ -34,13 +35,16 @@ import { setDayMood } from "./theme.ts";
 import { feel } from "./feel.ts";
 import { forgetTile } from "./grow.ts";
 
+/** Osobny plik, pobierany dopiero po wejściu do panelu. */
+const AdminPage = lazy(() => import("./Admin.tsx"));
+
 const TABS = [
   { id: "rozmowa", label: "Rozmowa", icon: TalkIcon },
   { id: "inne", label: "Inne", icon: MoreIcon },
   { id: "profil", label: "Profil", icon: PersonIcon },
 ] as const;
 /** Miejsca otwierane z kafelków w zakładce „Inne”. */
-const INSIDE = ["nauka", "cele", "spokoj", "dziennik", "informacje", "zdrowie", "pisanie", "wspomnienia", "listy", "ulubione", "garderoba", "rok", "plany", "przerwa", "butelka", "impreza"] as const;
+const INSIDE = ["nauka", "cele", "spokoj", "dziennik", "informacje", "zdrowie", "pisanie", "wspomnienia", "listy", "ulubione", "garderoba", "rok", "plany", "przerwa", "butelka", "impreza", "admin"] as const;
 type Tab = (typeof TABS)[number]["id"] | (typeof INSIDE)[number];
 
 /** Link z maila: token zabieramy z adresu od razu, żeby nie został w historii przeglądarki. */
@@ -62,7 +66,7 @@ export function App() {
   }, []);
   const [me, setMe] = useState<Me | null | undefined>();
   const [error, setError] = useState("");
-  const [locked, setLocked] = useState(false);
+  const [locked, setLocked] = useState(false), [blocked, setBlocked] = useState<Block | null>(null);
   const load = useCallback(async () => {
     setError("");
     try {
@@ -70,7 +74,7 @@ export function App() {
       if (isFreshTab()) await api("POST", "/lock");
       setMe(await api<Me>("GET", "/me"));
       markOpen();
-      setLocked(false);
+      setLocked(false); setBlocked(null);
     }
     catch (e) { if (e instanceof ApiError && e.status === 423) setLocked(true); else if (e instanceof ApiError && e.status === 401) setMe(null); else setError(message(e)); }
   }, []);
@@ -80,17 +84,19 @@ export function App() {
   useEffect(() => {
     // Kliknięte powiadomienie przenosi do właściwej zakładki.
     const go = (e: MessageEvent) => { if (typeof e.data?.go === "string") location.hash = e.data.go; };
-    addEventListener("luna-lock", lock);
+    const block = (e: Event) => { forgetNotes(); forgetPlans(); setBlocked((e as CustomEvent<Block>).detail); };
+    addEventListener("luna-lock", lock); addEventListener("luna-blocked", block);
     navigator.serviceWorker?.addEventListener("message", go);
-    return () => { removeEventListener("luna-lock", lock); navigator.serviceWorker?.removeEventListener("message", go); };
+    return () => { removeEventListener("luna-lock", lock); removeEventListener("luna-blocked", block); navigator.serviceWorker?.removeEventListener("message", go); };
   }, [lock]);
   const logOut = async () => {
     try { await pushOff(); await api("POST", "/auth/logout"); } catch (e) { setError(message(e)); return; }
-    forgetDraft(); forgetLetter(); forgetBottle(); forgetParty(); forgetInvite(); forgetNotes(); forgetPlans(); location.hash = ""; setMe(null); setLocked(false);
+    forgetDraft(); forgetLetter(); forgetBottle(); forgetParty(); forgetInvite(); forgetNotes(); forgetPlans(); location.hash = ""; setMe(null); setLocked(false); setBlocked(null); setError("");
   };
 
   if (resetToken) return <ToastProvider><PinReset token={resetToken} onDone={() => { setResetToken(null); void load(); }} /></ToastProvider>;
   if (bottle) return <ToastProvider><AskHost /><FoundBottle id={bottle} onClose={(own) => { location.hash = own ? "butelka" : ""; setBottle(null); }} /></ToastProvider>;
+  if (blocked) return <BlockedScreen block={blocked} onRetry={() => void load()} onLogout={() => void logOut()} />;
   if (error) return <div className="center"><Orb size={72} /><p>{error}</p><button className="primary" onClick={load}>Spróbuj ponownie</button></div>;
   if (me === undefined && !locked) return <div className="center"><Orb size={88} active /></div>;
   return (
@@ -105,8 +111,8 @@ export function App() {
 function Shell({ me, setMe, refresh, logOut }: { me: Me; setMe: (m: Me | null) => void; refresh: () => void; logOut: () => Promise<void> }) {
   const read = useCallback((): Tab => {
     const id = location.hash.slice(1);
-    return [...TABS.map((t) => t.id), ...INSIDE.filter((t) => t !== "zdrowie" || me.hasHealth)].find((t) => t === id) ?? "rozmowa";
-  }, [me.hasHealth]);
+    return [...TABS.map((t) => t.id), ...INSIDE.filter((t) => (t !== "zdrowie" || me.hasHealth) && (t !== "admin" || me.admin))].find((t) => t === id) ?? "rozmowa";
+  }, [me.hasHealth, me.admin]);
   const [tab, setTab] = useState<Tab>(read);
   useEffect(() => {
     const go = () => setTab(read());
@@ -160,6 +166,7 @@ function Shell({ me, setMe, refresh, logOut }: { me: Me; setMe: (m: Me | null) =
         {tab === "dziennik" && <DiaryPage key="diary" me={me} version={chat.version} onMood={onMood} />}
         {tab === "informacje" && <InfoPage key="info" me={me} setMe={setMe} version={chat.version} ask={ask} />}
         {tab === "zdrowie" && me.hasHealth && <HealthPage key="health" me={me} version={chat.version} />}
+        {tab === "admin" && me.admin && <Suspense key="admin" fallback={<div className="center"><Orb size={72} active /></div>}><AdminPage me={me} /></Suspense>}
         {tab === "profil" && <ProfilePage key="profile" me={me} setMe={setMe} logOut={logOut} />}
       </AnimatePresence>
     </motion.div></WearContext>

@@ -1,7 +1,7 @@
 // Zakładka „Inne”: kafelki do pozostałych miejsc, pomoc w pisaniu, wyszukiwarka i oś czasu.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, CalendarHeart, Check, ChevronLeft, ChevronRight, Copy, MessageCircle, NotebookPen, Search, Smile, Sparkles } from "lucide-react";
+import { ArrowLeft, CalendarHeart, Check, ChevronLeft, ChevronRight, Copy, MessageCircle, NotebookPen, Search, ShieldCheck, Smile, Sparkles } from "lucide-react";
 import type { Me } from "../shared/types.ts";
 import type { Month, SearchHit, Tone, TimelineEvent, Written } from "../shared/goals.ts";
 import { MOODS } from "../shared/life.ts";
@@ -50,6 +50,7 @@ export function MorePage({ me, year }: { me: Me; year: number | null }) {
           </motion.a>
         ))}
       </motion.nav>
+      {me.admin && <a className="secondary admin-door" href="#admin"><ShieldCheck size={20} /> Admin panel</a>}
     </Page>
   );
 }

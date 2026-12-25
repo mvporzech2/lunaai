@@ -99,6 +99,7 @@ export function ProfilePage({ me, setMe, logOut }: { me: Me; setMe: (m: Me | nul
       <FeelSettings />
       <Notifications me={me} setMe={setMe} />
       <LockSettings me={me} setMe={setMe} />
+      <p className="muted who-sees">Dostęp do konta, rozmów, wysłanych zdjęć i listów w butelce ma też administrator Luny.</p>
       <div className="card rows">
         <a href="/api/export" download><Download size={19} /> Pobierz moje dane</a>
         <button onClick={() => void logOut()}><LogOut size={19} /> Wyloguj się</button>

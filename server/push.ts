@@ -70,7 +70,8 @@ export async function sendReminders(clock = warsaw()): Promise<number> {
   const ids = await subs().distinct("user_id");
   let sent = 0;
   const one = async (id: string) => {
-    const user = await users().findOneAndUpdate({ _id: id, consent_at: { $ne: null }, reminded_on: { $ne: today } }, { $set: { reminded_on: today } });
+    const user = await users().findOneAndUpdate({ _id: id, consent_at: { $ne: null }, reminded_on: { $ne: today },
+      $nor: [{ "blocked.at": { $exists: true }, "blocked.until": null }, { "blocked.until": { $gt: new Date() } }] }, { $set: { reminded_on: today } });
     if (!user) return;
     const note = noteFor((await cardsFor(user, today)).filter((c) => !("day" in c) || c.day === today), sunday, !!user.push_details);
     if (!note) return;
