@@ -424,7 +424,8 @@ select { font: inherit; width: 100%; border: 1.5px solid var(--line); border-rad
 :root[data-theme=dark] .waves svg:nth-child(3) { fill: #17899b; opacity: .55; }
 :root[data-theme=dark] .drawer-back, :root[data-theme=dark] .modal::backdrop { background: #04081299; }
 :root[data-theme=dark] .primary:hover { background: #1b9cb0; }
-:root[data-theme=dark] input:focus, :root[data-theme=dark] textarea:focus { background: var(--mist); }
+/* :where, żeby pola z własnym tłem (kartka listu, pole rozmowy) zachowały je też po kliknięciu. */
+:where(:root[data-theme=dark]) input:focus, :where(:root[data-theme=dark]) textarea:focus { background: var(--mist); }
 .mailed { display: flex; gap: .6rem; align-items: start; text-align: left; padding: .8rem 1rem; border-radius: 18px; background: var(--lagoon-soft); color: var(--lagoon-ink); font-size: .92rem; }
 .mailed svg { flex: none; margin-top: .1rem; }
 .reset-card { width: min(380px, 100%); gap: .8rem; }

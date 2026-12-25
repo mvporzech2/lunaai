@@ -24,6 +24,7 @@
 /* ---------- biurko z listem ---------- */
 .desk { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr); gap: 1.8rem; align-items: start; margin-top: 1.6rem; }
 .sheet { display: grid; gap: 1rem; padding: 2rem clamp(1.2rem, 3vw, 2.3rem) 1.5rem; border-radius: 12px 36px 36px; background: var(--sheet); color: var(--sheet-ink); box-shadow: 0 26px 44px -34px #10264acc; transition: color .4s; }
+.sheet { color-scheme: light; } .sheet[data-paper=noc] { color-scheme: dark; }
 .sheet > label:first-child { font: 600 1.35rem/1.2 var(--display); }
 .sheet textarea, .sheet textarea:focus { min-height: 324px; padding: 0; border: 0; border-radius: 0; box-shadow: none; outline: 0; color: inherit; caret-color: currentColor; resize: vertical; font-size: 1.1rem; line-height: 36px; background: repeating-linear-gradient(transparent 0 34.5px, var(--sheet-line) 34.5px 36px) local; }
 .sheet:focus-within { box-shadow: 0 26px 44px -34px #10264acc, 0 0 0 3px var(--e2); } .sheet ::placeholder { color: var(--sheet-dim); opacity: 1; }
