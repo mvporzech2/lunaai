@@ -19,6 +19,8 @@ export async function pushOn() {
   const sub = await pushManager.subscribe(options).catch(async () => { await (await pushManager.getSubscription())?.unsubscribe(); return pushManager.subscribe(options); });
   try { await api("PUT", "/push", sub.toJSON()); } catch (e) { await sub.unsubscribe(); throw e; }
 }
+/** Adres powiadomień tego urządzenia, żeby przy wylogowaniu pozostałych nie zamilkło też to. */
+export const pushHere = async () => (pushReady ? (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.endpoint : undefined);
 /** Wołane też przy wylogowaniu, żeby powiadomienia nie przychodziły na cudze urządzenie. */
 export async function pushOff() {
   if (!pushReady) return;

@@ -36,9 +36,4 @@ export const soundOpen = () => play([[392, 0, 0.12], [587.33, 0.06, 0.2]], "sine
 const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
 /** Pęknięcie bąbelka. Kolejne numery to kolejne nuty spokojnej gamy. */
 export const soundPop = (n = 0) => play([[SCALE[n % SCALE.length], 0, 0.16], [SCALE[n % SCALE.length] * 2, 0.02, 0.1]], "sine", 0.07);
-/** Ciche mruczenie przy głaskaniu. */
-export const soundPurr = () => play([0, 1, 2, 3, 4, 5, 6].map((i): Note => [i % 2 ? 148 : 164, i * 0.042, 0.05]), "triangle", 0.045);
-/** Chrupanie przysmaku. */
-export const soundMunch = () => play([[196, 0.95, 0.06], [174, 1.35, 0.06], [196, 1.75, 0.06], [174, 2.15, 0.06], [783.99, 2.7, 0.2]], "triangle", 0.09);
-export const soundGiggle = () => play([[880, 0, 0.07], [1046.5, 0.1, 0.07], [880, 0.2, 0.07], [1174.66, 0.3, 0.12]], "sine", 0.06);
 export const soundDone = () => play([[523.25, 0, 0.25], [659.25, 0.11, 0.25], [783.99, 0.22, 0.5]], "sine", 0.08);

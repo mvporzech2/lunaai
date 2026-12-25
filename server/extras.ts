@@ -80,7 +80,8 @@ async function write(user: User, body: z.output<typeof WriteBody>) {
 // ---------- wyszukiwarka i oś czasu ----------
 const ACCENTS: Record<string, string> = { a: "aą", c: "cć", e: "eę", l: "lł", n: "nń", o: "oó", s: "sś", z: "zźż" };
 /** „zolw” znajduje też „żółw”. */
-export const loose = (q: string) => [...q.trim().toLocaleLowerCase("pl")].map((ch) => {
+// Kilka spacji obok siebie dałoby wzorzec, na którym serwer zawiesza się przy długim tekście, więc zostaje jedna.
+export const loose = (q: string) => [...q.trim().replace(/\s+/g, " ").toLocaleLowerCase("pl")].map((ch) => {
   const base = Object.keys(ACCENTS).find((k) => ACCENTS[k].includes(ch));
   return base ? `[${ACCENTS[base]}${ACCENTS[base].toLocaleUpperCase("pl")}]` : /\s/.test(ch) ? "\\s+" : ch.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
 }).join("");

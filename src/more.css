@@ -23,6 +23,7 @@
 .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: scale .7s cubic-bezier(.2, .8, .3, 1); }
 .tile { transition: translate .4s var(--soft), scale .2s; } .tile:hover { translate: 0 -4px; } .tile:active { scale: .96; }
 .tile[href="#nauka"] img { object-position: 50% 12%; }
+.tile[href="#garderoba"] img { object-position: 50% 58%; } .tile:is([href="#listy"], [href="#informacje"]) img { object-position: 50% 32%; } .tile[href="#impreza"] img { object-position: 50% 48%; }
 .tile:hover img { scale: 1.06; }
 .tile::after { content: ""; position: absolute; inset: 30% 0 0; background: linear-gradient(transparent, #0b1428d9 78%); }
 .tile span { position: absolute; z-index: 1; inset: auto 0 0; padding: 1.1rem 1.2rem; color: #fff; display: grid; gap: .15rem; }

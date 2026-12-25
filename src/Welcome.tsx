@@ -112,7 +112,7 @@ export function Onboarding({ me, onDone }: { me: Me; onDone: (m: Me) => void }) 
       check: () => (relationship && statuses.some(([k]) => k === relationship) ? "" : "Wybierz jedną z odpowiedzi."),
     },
     {
-      title: "Wybierz swojego aksolotla", act: "rysuje", react: "Dobrze wiedzieć.", hint: "Zamieszka w Informacjach i będzie Ci towarzyszyć przy rozmowie. Można go głaskać, karmić i przebierać.",
+      title: "Wybierz swojego aksolotla", act: "rysuje", react: "Dobrze wiedzieć.", hint: "Zamieszka w Informacjach i będzie Ci towarzyszyć przy rozmowie. Można go głaskać i przebierać.",
       body: <><BreedTiles value={kind} onPick={setKind} /><label className="field">Jak ma na imię?<input value={petName} maxLength={PET_NAME_MAX} placeholder={WEAR.color.items[kind].label} onChange={(e) => setPetName(e.target.value)} /></label></>,
       check: () => "",
     },

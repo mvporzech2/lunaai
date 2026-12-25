@@ -49,9 +49,9 @@ export function planRoutes(r: Router, today: (req: Request) => string) {
     if (!p.success) return bad(res, p.error.issues[0]?.message ?? "Sprawdź formularz.");
     const plan = await plans().findOne(own);
     if (!plan) return bad(res, "Nie ma już tego planu.", 404);
-    if (plan.steps.length >= STEPS_MAX * 2) return bad(res, "Ten plan ma już bardzo dużo kroków.");
-    const steps = [...plan.steps, { id: newId(), ...p.data, done: false }].sort((a, b) => a.date.localeCompare(b.date));
-    await plans().updateOne(own, { $set: { steps } });
+    // Dopisujemy sam krok, a nie całą listę, więc odhaczony w tej samej chwili inny krok nie wraca do niezrobionych.
+    const added = await plans().updateOne({ ...own, [`steps.${STEPS_MAX * 2 - 1}`]: { $exists: false } }, { $push: { steps: { $each: [{ id: newId(), ...p.data, done: false }], $sort: { date: 1 } } } });
+    if (!added.matchedCount) return bad(res, "Ten plan ma już bardzo dużo kroków.");
     await all(req, res);
   });
   r.put("/plans/:id/steps/:step", async (req, res) => {

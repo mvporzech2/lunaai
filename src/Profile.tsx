@@ -12,7 +12,7 @@ import { forgetNotes } from "./notes.ts";
 import { forgetPlans } from "./Plans.tsx";
 import { forgetLetter } from "./Letters.tsx";
 import { forgetInvite } from "./Team.tsx";
-import { LockSettings } from "./Lock.tsx";
+import { LockSettings, PinField } from "./Lock.tsx";
 import { StyleSettings } from "./Style.tsx";
 import { FeelSettings } from "./Feel.tsx";
 import { savedTheme, setTheme, type Theme } from "./theme.ts";
@@ -68,7 +68,7 @@ export function ProfilePage({ me, setMe, logOut }: { me: Me; setMe: (m: Me | nul
   const [gender, setGender] = useState(me.gender!);
   const [relationship, setRelationship] = useState(me.relationship!);
   const [healthTab, setHealthTab] = useState(me.hasHealth);
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState(false), [pin, setPin] = useState(""), [wrong, setWrong] = useState("");
   const dirty = name !== me.name || height !== String(me.height) || gender !== me.gender || relationship !== me.relationship || (gender === "female" && healthTab !== me.hasHealth);
 
   const save = async () => {
@@ -76,7 +76,9 @@ export function ProfilePage({ me, setMe, logOut }: { me: Me; setMe: (m: Me | nul
     catch (e) { toast(message(e)); }
   };
   const remove = async () => {
-    try { await pushOff(); await api("DELETE", "/account"); forgetDraft(); forgetLetter(); forgetBottle(); forgetParty(); forgetInvite(); forgetNotes(); forgetPlans(); location.hash = ""; setMe(null); } catch (e) { toast(message(e)); }
+    setWrong("");
+    // Powiadomienia wyłączamy na końcu, żeby pomyłka w PIN-ie ich nie zabrała.
+    try { await api("DELETE", "/account", { current: pin }); await pushOff().catch(() => {}); forgetDraft(); forgetLetter(); forgetBottle(); forgetParty(); forgetInvite(); forgetNotes(); forgetPlans(); location.hash = ""; setMe(null); } catch (e) { setWrong(message(e)); setPin(""); }
   };
   return (
     <Page>
@@ -100,12 +102,14 @@ export function ProfilePage({ me, setMe, logOut }: { me: Me; setMe: (m: Me | nul
       <div className="card rows">
         <a href="/api/export" download><Download size={19} /> Pobierz moje dane</a>
         <button onClick={() => void logOut()}><LogOut size={19} /> Wyloguj się</button>
-        <button className="danger" onClick={() => setDeleting(true)}><Trash2 size={19} /> Usuń konto i wszystkie dane</button>
+        <button className="danger" onClick={() => { setPin(""); setWrong(""); setDeleting(true); }}><Trash2 size={19} /> Usuń konto i wszystkie dane</button>
       </div>
       {deleting && (
         <Modal title="Usunąć konto?" onClose={() => setDeleting(false)}>
           <p>Znikną rozmowy, notatki, dziennik, listy i kalendarz. Tego nie da się cofnąć.</p>
-          <div className="modal-actions"><button className="secondary" onClick={() => setDeleting(false)}>Zostaw konto</button><button className="primary coral" onClick={() => void remove()}>Usuń konto</button></div>
+          {me.pin && <div className="profile-form"><PinField label="Obecny PIN" focus value={pin} onChange={setPin} /></div>}
+          {wrong && <p className="error" role="alert">{wrong}</p>}
+          <div className="modal-actions"><button className="secondary" onClick={() => setDeleting(false)}>Zostaw konto</button><button className="primary coral" disabled={me.pin && pin.length < 4} onClick={() => void remove()}>Usuń konto</button></div>
         </Modal>
       )}
     </Page>

@@ -1,7 +1,7 @@
 // Podsumowanie tygodnia: jedno zapytanie do modelu na prośbę użytkownika, wynik zostaje w bazie.
 import { z } from "zod";
 import { complete, ChatFailure } from "./ai.ts";
-import { isMinor, type User } from "./db.ts";
+import { isMinor, stillHere, type User } from "./db.ts";
 import { saveWeek, weekContext } from "./life.ts";
 import { FACTORS, MOODS, type Week } from "../shared/life.ts";
 import { GENDERS } from "../shared/types.ts";
@@ -43,6 +43,7 @@ export async function makeWeek(user: User, week: string): Promise<Week | null> {
     const text = await complete(RULES, `<dane>\n${data}\n</dane>`);
     try {
       const w: Week = { week, ...Shape.parse(tidyAll(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)))), mood: average };
+      if (!await stillHere(user._id)) return null;
       await saveWeek(user._id, w);
       return w;
     } catch { /* model czasem psuje JSON, druga próba zwykle wystarcza */ }

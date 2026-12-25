@@ -29,7 +29,13 @@ export async function requireUser(req: Request, res: Response, next: NextFunctio
   next();
 }
 
-async function logIn(res: Response, user: User) {
+/** Ciasteczko może podesłać każdy, więc zepsuty zapis nie może wywrócić serwera. */
+const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return ""; } };
+
+async function logIn(req: Request, res: Response, user: User) {
+  // Poprzednia sesja z tej przeglądarki przestaje działać, zamiast czekać 30 dni na wygaśnięcie.
+  const old = cookies(req).luna_session;
+  if (old) await deleteSession(hash(old));
   const token = randomBytes(32).toString("base64url");
   await createSession(hash(token), user._id, Date.now() + SESSION_MS);
   res.cookie("luna_session", token, { ...cookieOpts, maxAge: SESSION_MS });
@@ -52,7 +58,7 @@ export function authRoutes(r: Router) {
 
   r.get("/auth/google/callback", async (req, res) => {
     // Weryfikator PKCE może zawierać kropki, więc dzielimy tylko na pierwszej.
-    const saved = decodeURIComponent(cookies(req).luna_oauth ?? "");
+    const saved = decode(cookies(req).luna_oauth ?? "");
     const dot = saved.indexOf(".");
     const state = Buffer.from(saved.slice(0, Math.max(dot, 0)));
     const given = Buffer.from(String(req.query.state ?? ""));
@@ -63,7 +69,8 @@ export function authRoutes(r: Router) {
       const client = google();
       const { tokens } = await client.getToken({ code: req.query.code as string, codeVerifier: saved.slice(dot + 1) });
       const payload = (await client.verifyIdToken({ idToken: tokens.id_token!, audience: GOOGLE_CLIENT_ID })).getPayload()!;
-      await logIn(res, await upsertUser(payload.sub, payload.email ?? "", payload.picture ?? null, payload.given_name ?? ""));
+      // Na ten adres idzie link do nowego PIN-u, więc bierzemy tylko potwierdzony.
+      await logIn(req, res, await upsertUser(payload.sub, payload.email_verified ? payload.email ?? "" : "", payload.picture ?? null, payload.given_name ?? ""));
       res.redirect("/");
     } catch (e) {
       console.error("Logowanie Google nie powiodło się:", e instanceof Error ? e.message : e);
@@ -71,9 +78,9 @@ export function authRoutes(r: Router) {
     }
   });
 
-  r.post("/auth/dev", async (_req, res) => {
+  r.post("/auth/dev", async (req, res) => {
     if (!DEV_LOGIN) { res.status(404).json({ error: "Niedostępne." }); return; }
-    await logIn(res, await upsertUser("dev:tester", "tester@localhost", null, ""));
+    await logIn(req, res, await upsertUser("dev:tester", "tester@localhost", null, ""));
     res.json({ ok: true });
   });
 

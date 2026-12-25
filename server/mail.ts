@@ -17,7 +17,8 @@ export async function sendMail(mail: Mail) {
     signal: AbortSignal.timeout(10_000),
   }).catch(() => null);
   if (!res?.ok) {
-    console.error("Resend:", res?.status, await res?.text().catch(() => ""));
+    // Treść odpowiedzi może zawierać adres odbiorcy, więc do logów trafia sam numer błędu.
+    console.error("Resend:", res?.status ?? "brak połączenia");
     throw new MailError("Nie udało się wysłać maila. Spróbuj ponownie za chwilę.");
   }
 }

@@ -28,7 +28,7 @@ const counted = (n: Need) => (n.drops ? "drops" : n.goals ? "goals" : n.letters 
 /** Ile brakuje do nagrody, od 0 do 1. */
 const part = (need: Need, p: Progress) => { const k = counted(need); return k ? Math.min(1, p[k] / Number(need[k])) : 0; };
 const CHEER: ActId[] = ["obrot", "klaszcze", "podskakuje", "okulary"];
-const SOURCE = { drops: ["Krople z lekcji", "#nauka", "Do Nauki"], goals: ["Dni odhaczone w Celach", "#cele", "Do Celów"], letters: ["Listy do siebie", "#listy", "Napisz list"], team: ["Nauka ze znajomymi", "#nauka", "Do Nauki"], bond: ["Głaskanie i zabawa", "#informacje", "Do aksolotla"] } as const;
+const SOURCE = { drops: ["Krople z lekcji", "#nauka", "Do Nauki"], goals: ["Dni odhaczone w Celach", "#cele", "Do Celów"], letters: ["Listy do siebie", "#listy", "Napisz list"], team: ["Nauka ze znajomymi", "#nauka", "Do Nauki"], bond: ["Głaskanie aksolotla", "#informacje", "Do aksolotla"] } as const;
 
 export function Thing({ slot, id, wear }: { slot: Slot; id: string; wear: FullWear }) {
   if (slot === "scene") return <span className="thing-scene"><Scenery id={id as FullWear["scene"]} /></span>;
@@ -45,7 +45,7 @@ export function WardrobePage({ me, setMe }: { me: Me; setMe: (m: Me) => void }) 
   useEffect(() => { api<Progress>("GET", "/wardrobe").then(setP, (e) => toast(message(e))); }, [toast]);
   const put = async (change: Partial<FullWear>) => {
     const wear = { ...me.wear, ...change };
-    setMe({ ...me, wear }); care.play(CHEER[Math.floor(Math.random() * CHEER.length)]);
+    setMe({ ...me, wear }); feel.pop(); care.play(CHEER[Math.floor(Math.random() * CHEER.length)]);
     try { setMe(await api<Me>("PUT", "/wear", wear)); } catch (e) { setMe(me); toast(message(e)); }
   };
   const open = (need?: Need) => !need || (!!p && isOpen(need, p, season));

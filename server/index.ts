@@ -1,5 +1,6 @@
 import express from "express";
 import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { app } from "./app.ts";
 import { AI_TRIAL, APP_URL, PROD } from "./config.ts";
@@ -14,6 +15,10 @@ if (AI_TRIAL) console.warn("Uwaga: to próbne API NVIDIA. Regulamin pozwala tylk
 const server = createServer(app);
 if (PROD) {
   const dist = resolve("dist");
+  // Te same nagłówki bezpieczeństwa, które na Vercel ustawia vercel.json.
+  const { headers } = JSON.parse(readFileSync(resolve("vercel.json"), "utf8")) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
+  const shared = Object.fromEntries(headers.find((h) => h.source === "/(.*)")!.headers.map((h) => [h.key, h.value]));
+  app.use((_req, res, next) => { res.set(shared); next(); });
   // Pliki z /assets mają w nazwie skrót zawartości, więc przeglądarka może je trzymać na stałe.
   app.use("/assets", express.static(resolve(dist, "assets"), { index: false, immutable: true, maxAge: "1y" }));
   app.use(express.static(dist, { index: false, maxAge: "1h" }));

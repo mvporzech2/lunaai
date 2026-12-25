@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { Delete, Fingerprint, LockOpen, MailCheck } from "lucide-react";
+import { Delete, Fingerprint, MailCheck, MonitorSmartphone } from "lucide-react";
 import { browserSupportsWebAuthn, platformAuthenticatorIsAvailable, startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import type { Me } from "../shared/types.ts";
 import { api, message } from "./api.ts";
 import { Logo, Modal, useToast, Waves } from "./ui.tsx";
 import { sure } from "./Ask.tsx";
+import { pushHere } from "./push.ts";
 
 const AWAY_MS = 60_000;
 export const markOpen = () => sessionStorage.setItem("luna-otwarta", "1");
@@ -76,10 +77,11 @@ export function LockScreen({ onOpen, onLogout }: { onOpen: () => void; onLogout:
         <Logo size={72} />
         <h1>{info?.name ? `Cześć, ${info.name}` : "Luna"}</h1>
         <motion.div key={shake} className="pin-dots" role="img" aria-label={size ? `Wpisane cyfry: ${pin.length} z ${size}` : `Wpisane cyfry: ${pin.length}`} animate={shake ? { x: [0, -10, 9, -6, 4, 0] } : undefined} transition={{ duration: 0.4 }}>
-          {Array.from({ length: most }, (_, i) => <motion.i key={i} data-on={i < pin.length} data-maybe={!size && i >= 4} animate={{ scale: i < pin.length ? 1 : 0.75 }} />)}
+          {/* Długości starszego PIN-u nie znamy, bo w bazie jest tylko jego skrót. Wtedy kropki pojawiają się dopiero z cyframi. */}
+          {Array.from({ length: size || pin.length }, (_, i) => <motion.i key={i} data-on={i < pin.length} initial={size ? false : { scale: 0 }} animate={{ scale: i < pin.length ? 1 : 0.75 }} />)}
         </motion.div>
         <p className="error" role="alert">{error}</p>
-        {info && !size && !error && <p className="pin-hint">Wpisz swój PIN i dotknij „Odblokuj”.</p>}
+        {info && !size && !error && <p className="pin-hint">Wpisz swój PIN i dotknij „Odblokuj”. Potem zapamiętam, ile ma cyfr.</p>}
         <div className="keypad">
           {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <motion.button key={n} whileTap={{ scale: 0.88 }} onClick={() => add(n)}>{n}</motion.button>)}
           {info?.passkey ? <motion.button whileTap={{ scale: 0.88 }} aria-label="Odblokuj palcem lub twarzą" onClick={() => void touch()}><Fingerprint size={26} /></motion.button> : <span />}
@@ -95,10 +97,13 @@ export function LockScreen({ onOpen, onLogout }: { onOpen: () => void; onLogout:
   );
 }
 
+export const PinField = ({ label, value, onChange, focus }: { label: string; value: string; onChange: (v: string) => void; focus?: boolean }) => (
+  <label>{label}<input autoFocus={focus} type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))} /></label>
+);
 export function LockSettings({ me, setMe }: { me: Me; setMe: (m: Me) => void }) {
   const toast = useToast();
-  const [editing, setEditing] = useState(false);
-  const [pin, setPin] = useState(""), [again, setAgain] = useState(""), [error, setError] = useState("");
+  const [form, setForm] = useState<"set" | "off" | null>(null), [busy, setBusy] = useState(false);
+  const [current, setCurrent] = useState(""), [pin, setPin] = useState(""), [again, setAgain] = useState(""), [error, setError] = useState("");
   const [passkey, setPasskey] = useState<boolean | null>(null);
   useEffect(() => {
     if (!me.pin) { setPasskey(null); return; }
@@ -110,11 +115,18 @@ export function LockSettings({ me, setMe }: { me: Me; setMe: (m: Me) => void }) 
   const save = async () => {
     if (!/^\d{4,8}$/.test(pin)) return setError("PIN musi mieć od 4 do 8 cyfr.");
     if (pin !== again) return setError("PIN-y się różnią.");
-    try { await api("PUT", "/lock/pin", { pin }); markOpen(); setMe({ ...me, pin: true }); setEditing(false); toast("PIN ustawiony. Luna zablokuje się po minucie poza aplikacją."); } catch (e) { setError(message(e)); }
+    setBusy(true); setError("");
+    try { await api("PUT", "/lock/pin", { pin, ...(me.pin && { current }) }); markOpen(); setMe({ ...me, pin: true }); setForm(null); toast("PIN ustawiony. Luna zablokuje się po minucie poza aplikacją."); } catch (e) { setError(message(e)); setCurrent(""); }
+    setBusy(false);
   };
   const off = async () => {
-    if (!(await sure({ title: "Wyłączyć blokadę?", text: "Każdy, kto weźmie to urządzenie, zobaczy Twoje rozmowy.", yes: "Wyłącz", no: "Zostaw włączoną", icon: <LockOpen size={46} /> }))) return;
-    try { await api("DELETE", "/lock/pin"); setMe({ ...me, pin: false }); } catch (e) { toast(message(e)); }
+    setBusy(true); setError("");
+    try { await api("DELETE", "/lock/pin", { current }); setMe({ ...me, pin: false }); setForm(null); } catch (e) { setError(message(e)); setCurrent(""); }
+    setBusy(false);
+  };
+  const others = async () => {
+    if (!(await sure({ title: "Wylogować inne urządzenia?", text: "Luna zostanie otwarta tylko tutaj. Na pozostałych urządzeniach trzeba będzie zalogować się od nowa.", yes: "Wyloguj", no: "Anuluj", icon: <MonitorSmartphone size={46} /> }))) return;
+    try { const { closed } = await api<{ closed: number }>("DELETE", "/sessions/others", { endpoint: await pushHere() }); toast(closed ? "Gotowe. Luna jest teraz otwarta tylko na tym urządzeniu." : "Nie ma innych zalogowanych urządzeń."); } catch (e) { toast(message(e)); }
   };
   const addPasskey = async () => {
     try {
@@ -123,22 +135,32 @@ export function LockSettings({ me, setMe }: { me: Me; setMe: (m: Me) => void }) 
       setPasskey(true); toast("Gotowe. Odblokujesz Lunę palcem lub twarzą.");
     } catch (e) { toast(e instanceof Error && e.name === "NotAllowedError" ? "Przerwano." : message(e)); }
   };
-  const open = () => { setPin(""); setAgain(""); setError(""); setEditing(true); };
+  const open = (which: "set" | "off") => { setCurrent(""); setPin(""); setAgain(""); setError(""); setForm(which); };
   return (
     <section className="card setting">
       <h2>Blokada</h2>
       <p className="muted">{me.pin ? "Luna pyta o PIN przy otwarciu i po minucie poza aplikacją." : "Ustaw PIN, żeby nikt inny nie przeczytał Twoich rozmów na tym urządzeniu."}</p>
       <div className="set-actions">
-        <button className="secondary" onClick={open}>{me.pin ? "Zmień PIN" : "Ustaw PIN"}</button>
+        <button className="secondary" onClick={() => open("set")}>{me.pin ? "Zmień PIN" : "Ustaw PIN"}</button>
         {passkey === false && <button className="secondary" onClick={() => void addPasskey()}><Fingerprint size={17} /> Dodaj palec lub twarz</button>}
-        {me.pin && <button className="danger-link" onClick={() => void off()}>Wyłącz blokadę</button>}
+        {me.pin && <button className="danger-link" onClick={() => open("off")}>Wyłącz blokadę</button>}
       </div>
-      {editing && <Modal title={me.pin ? "Nowy PIN" : "Ustaw PIN"} onClose={() => setEditing(false)}>
-        <form className="profile-form" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <label>PIN (4 do 8 cyfr)<input autoFocus type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} /></label>
-          <label>Powtórz PIN<input type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={again} onChange={(e) => setAgain(e.target.value.replace(/\D/g, ""))} /></label>
+      <div className="set-actions"><button className="secondary" onClick={() => void others()}><MonitorSmartphone size={17} /> Wyloguj inne urządzenia</button></div>
+      {form === "off" && <Modal title="Wyłączyć blokadę?" onClose={() => setForm(null)}>
+        <form className="profile-form" noValidate onSubmit={(e) => { e.preventDefault(); void off(); }}>
+          <p>Każdy, kto weźmie to urządzenie, zobaczy Twoje rozmowy.</p>
+          <PinField label="Obecny PIN" focus value={current} onChange={setCurrent} />
           {error && <p className="error" role="alert">{error}</p>}
-          <button className="primary">Zapisz PIN</button>
+          <button className="primary coral" disabled={busy || current.length < 4}>Wyłącz blokadę</button>
+        </form>
+      </Modal>}
+      {form === "set" && <Modal title={me.pin ? "Nowy PIN" : "Ustaw PIN"} onClose={() => setForm(null)}>
+        <form className="profile-form" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          {me.pin && <PinField label="Obecny PIN" focus value={current} onChange={setCurrent} />}
+          <PinField label={me.pin ? "Nowy PIN (4 do 8 cyfr)" : "PIN (4 do 8 cyfr)"} focus={!me.pin} value={pin} onChange={setPin} />
+          <PinField label="Powtórz PIN" value={again} onChange={setAgain} />
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="primary" disabled={busy || (me.pin && current.length < 4)}>Zapisz PIN</button>
         </form>
       </Modal>}
     </section>

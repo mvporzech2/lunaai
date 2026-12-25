@@ -10,7 +10,7 @@ import { cleanTags } from "../shared/log.ts";
 import { DATE_KINDS, daysIn, FACTORS, weekStart, type DateKind, type Factor } from "../shared/life.ts";
 import * as life from "./life.ts";
 import { safeZone } from "./zegar.ts";
-import { lockRoutes, pinResetRoutes } from "./lock.ts";
+import { lockRoutes, pinProblem, pinResetRoutes } from "./lock.ts";
 import { cronRoute, pushRoutes } from "./push.ts";
 import { makeWeek, MIN_MESSAGES } from "./weekly.ts";
 import { exportLearn, learnRoutes, learnTick } from "./learn.ts";
@@ -18,7 +18,7 @@ import { exportKeep, keepRoutes, PetName } from "./keep.ts";
 import { bottleOpenRoutes, bottleRoutes, exportBottles } from "./bottles.ts";
 import { partyRoutes } from "./party.ts";
 import { exportTeams, teamRoutes } from "./teams.ts";
-import { listPlans, planRoutes } from "./plans.ts";
+import { listPlans, PlanError, planRoutes } from "./plans.ts";
 import { TASK_HINT } from "./hints.ts";
 import { MODE_IDS } from "../shared/modes.ts";
 import { openYear, yearRoutes } from "./year.ts";
@@ -34,8 +34,8 @@ app.disable("x-powered-by");
 app.use((req, res, next) => {
   res.set({ "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY" });
   // Zmiany tylko z własnej strony (dodatkowo do SameSite=Lax).
-  const { origin } = req.headers;
-  if (!["GET", "HEAD"].includes(req.method) && origin && origin !== new URL(APP_URL).origin) {
+  const { origin } = req.headers, from = req.get("sec-fetch-site");
+  if (!["GET", "HEAD"].includes(req.method) && ((origin && origin !== new URL(APP_URL).origin) || from === "cross-site" || from === "same-site")) {
     res.status(403).json({ error: `Otwórz aplikację pod adresem ${APP_URL}.` });
     return;
   }
@@ -43,17 +43,22 @@ app.use((req, res, next) => {
 });
 
 const api = express.Router();
-app.use("/api", (_req, res, next) => { res.set("Cache-Control", "no-store"); next(); }, api);
-api.use("/health/import", express.json({ limit: "4mb" }));
-api.use(["/chat", "/learn/read"], express.json({ limit: "400kb" }));
-api.use(express.json({ limit: "64kb" }));
+app.use("/api", (_req, res, next) => { res.set({ "Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "same-origin" }); next(); }, api);
+// Bez logowania czytamy tylko małe zapytania. Duże dopiero po sprawdzeniu, kto pyta i czy odblokował Lunę.
+const small = express.json({ limit: "64kb" });
+api.use(["/auth", "/pin-reset", "/bottle", "/lock"], small);
 authRoutes(api);
 cronRoute(api);
 learnTick(api);
 pinResetRoutes(api);
 bottleOpenRoutes(api);
 api.use(requireUser);
+// Trasy blokady same pilnują, co wolno przed odblokowaniem.
+api.use("/sessions", small);
 lockRoutes(api);
+api.use("/health/import", express.json({ limit: "4mb" }));
+api.use(["/chat", "/learn/read"], express.json({ limit: "400kb" }));
+api.use(small);
 
 const bad = (res: Response, error: string, status = 400) => { res.status(status).json({ error }); };
 /** Data lokalna przeglądarki; strefy czasowe dają najwyżej ±1 dzień od UTC. */
@@ -63,6 +68,8 @@ function localToday(req: Request): string {
   return isDate(d) && Math.abs(diffDays(d, utc)) <= 1 ? d : utc;
 }
 
+/** Dzień, w którym można coś zapisać. Dolna granica chroni też bazę przed zapełnianiem zmyślonymi latami. */
+const past = (d: string, today: string) => isDate(d) && d <= today && d >= "1950-01-01";
 /** Strefa czasowa przeglądarki, żeby Luna znała godzinę użytkownika, a nie serwera. */
 const zoneOf = (req: Request) => safeZone(req.get("x-zone"));
 
@@ -88,10 +95,12 @@ api.post("/onboarding", async (req, res) => {
   if (!p.success) return bad(res, firstIssue(p.error));
   if (p.data.age < MIN_AGE) return bad(res, `Luna jest dla osób od ${MIN_AGE} lat.`);
   if (p.data.age < 16 && !p.data.parentConsent) return bad(res, "Potrzebna jest zgoda rodzica lub opiekuna.");
-  await db.saveOnboarding(req.user._id, { ...p.data, healthTab: p.data.healthTab && p.data.gender === "female" });
+  if (!await db.saveOnboarding(req.user._id, { ...p.data, healthTab: p.data.healthTab && p.data.gender === "female" })) return bad(res, "Profil jest już uzupełniony.", 409);
   res.json(db.toMe(await db.getUser(req.user._id)));
 });
 api.delete("/account", async (req, res) => {
+  const problem = await pinProblem(req.user, req.body?.current);
+  if (problem) return bad(res, ...problem);
   // Trwająca odpowiedź mogłaby jeszcze coś zapisać, więc najpierw ją kończymy.
   // Blokada jest w bazie, bo na Vercel odpowiedź może powstawać w innej instancji.
   active.get(req.user._id)?.abort();
@@ -110,8 +119,9 @@ api.patch("/me", async (req, res) => {
 });
 api.get("/export", async (req, res) => {
   const id = req.user._id;
-  const [informacje, okresy, dziennik, conversations, nastroj, wazneDaty, plany, tygodnie, cele, nauka, zapisane, druzyny, planyPrzygotowan, butelki] = await Promise.all([db.getSummary(id), db.listPeriods(id), db.listLogs(id), db.listConversations(id), life.listMoods(id), life.listDates(id), life.listFollowUps(id), life.listWeeks(id), listGoals(id), exportLearn(id), exportKeep(id), exportTeams(id), listPlans(id), exportBottles(id)]);
-  const rozmowy = await Promise.all(conversations.map(async (c) => ({ ...c, wiadomosci: await db.listMessages(id, c.id) })));
+  if (!await db.countMessage(`${id}:eksport`, 20, id)) return bad(res, "Dziś pobrano już dane wiele razy. Wróć jutro.", 429);
+  const [informacje, okresy, dziennik, conversations, nastroj, wazneDaty, plany, tygodnie, cele, nauka, zapisane, druzyny, planyPrzygotowan, butelki, wiadomosci] = await Promise.all([db.getSummary(id), db.listPeriods(id), db.listLogs(id), db.listConversations(id), life.listMoods(id), life.listDates(id), life.listFollowUps(id), life.listWeeks(id), listGoals(id), exportLearn(id), exportKeep(id), exportTeams(id), listPlans(id), exportBottles(id), db.allMessages(id)]);
+  const rozmowy = conversations.map((c) => ({ ...c, wiadomosci: wiadomosci.get(c.id) ?? [] }));
   res.attachment("luna-moje-dane.json").json({ profil: db.toMe(req.user), informacje, wazneDaty, plany, planyPrzygotowan, nastroj, tygodnie, cele, nauka, ...zapisane, butelki, druzyny, okresy, dziennik, rozmowy });
 });
 
@@ -130,7 +140,7 @@ const MoodBody = z.object({ score: z.number().int().min(1).max(5), factors: z.ar
 api.get("/moods", async (req, res) => { res.json(await life.listMoods(req.user._id)); });
 api.put("/moods/:date", async (req, res) => {
   const { date } = req.params;
-  if (!isDate(date) || date > localToday(req)) return bad(res, "Nieprawidłowa data.");
+  if (!past(date, localToday(req))) return bad(res, "Nieprawidłowa data.");
   const p = MoodBody.safeParse(req.body);
   if (!p.success) return bad(res, "Wybierz nastrój.");
   await life.saveMood(req.user._id, { date, ...p.data, factors: [...new Set(p.data.factors)] });
@@ -238,7 +248,8 @@ api.post("/chat", async (req, res) => {
     if (crisis) meta.support ??= "crisis";
     if (!await alive()) return;
     let saved: string | null = null;
-    if (answer || meta.actions?.length || meta.support) saved = await db.addMessage(user._id, conv, "assistant", answer || "Gotowe.", meta);
+    // Ktoś mógł w trakcie pisania usunąć konto albo tę rozmowę, wtedy nic po sobie nie zostawiamy.
+    if ((answer || meta.actions?.length || meta.support) && await db.ownsConversation(user._id, conv)) saved = await db.addMessage(user._id, conv, "assistant", answer || "Gotowe.", meta);
     else await undo();
     send("done", saved);
   } catch (e) {
@@ -254,7 +265,7 @@ api.post("/chat", async (req, res) => {
 api.put("/conversations/:id/mode", async (req, res) => {
   const mode = z.enum(MODE_IDS).nullable().safeParse(req.body?.mode);
   if (!mode.success) return bad(res, "Nie ma takiego trybu.");
-  await db.setConversationMode(req.user._id, req.params.id, mode.data);
+  if (!await db.setConversationMode(req.user._id, req.params.id, mode.data)) return bad(res, "Nie ma takiej rozmowy.", 404);
   res.json({ ok: true });
 });
 const Ticks = z.object({ block: z.number().int().min(0).max(20), picked: z.array(z.number().int().min(-1).max(30)).max(40) });
@@ -297,14 +308,13 @@ const LogBody = z.object({
 });
 health.put("/log/:date", async (req, res) => {
   const { date } = req.params;
-  if (!isDate(date) || date > localToday(req)) return bad(res, "Nie można pisać w dzienniku z przyszłą datą.");
+  if (!past(date, localToday(req))) return bad(res, "Nie można pisać w dzienniku z przyszłą datą.");
   const p = LogBody.safeParse(req.body);
   if (!p.success) return bad(res, firstIssue(p.error));
   await db.saveLog(req.user._id, { ...p.data, date, tags: cleanTags(p.data.tags, !db.isMinor(req.user)) });
   res.json(await snapshot(req.user._id));
 });
 // Plik z Flo czyta przeglądarka, tutaj trafiają tylko znalezione daty i objawy.
-const past = (d: string, today: string) => isDate(d) && d <= today && d >= "1950-01-01";
 const ImportBody = z.object({
   periods: z.array(z.object({ start: z.string(), end: z.string().nullable() })).max(1000),
   logs: z.array(LogBody.extend({ date: z.string() })).max(10_000),
@@ -321,7 +331,7 @@ api.use("/health", health);
 api.use((_req, res) => bad(res, "Nie znaleziono.", 404));
 
 app.use("/api", (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-  if (err instanceof db.HealthError) return bad(res, err.message);
+  if (err instanceof db.HealthError || err instanceof PlanError) return bad(res, err.message);
   const status = (err as { status?: number }).status ?? 500;
   if (status >= 500) console.error(err);
   bad(res, status === 413 ? "To za duży plik lub wiadomość." : status < 500 ? "Nieprawidłowe dane." : "Błąd serwera. Spróbuj ponownie.", status);

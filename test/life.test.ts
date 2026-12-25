@@ -101,7 +101,11 @@ test("PIN zamyka API, zgadywanie ma limit, a druga sesja też jest zamknięta", 
   for (const [m, p] of [["DELETE", "/lock/pin"], ["PUT", "/lock/pin"], ["POST", "/lock/passkey/new"], ["DELETE", "/account"]]) assert.equal((await call(m, p, { pin: "0000" })).status, 423, p);
   assert.equal((await (await login())("GET", "/me")).status, 423);
   assert.equal((await call("POST", "/lock/open", { pin: "1111" })).status, 400);
+  // PIN sprzed zapisywania długości: ekran jej nie zgaduje, a poznaje po pierwszym odblokowaniu.
+  await db.collection<any>("users").updateMany({}, { $unset: { "pin.size": "" } });
+  assert.equal((await call("GET", "/lock")).data.size, null);
   assert.equal((await call("POST", "/lock/open", { pin: "4821" })).status, 200);
+  assert.equal((await call("GET", "/lock")).data.size, 4);
   assert.equal((await call("GET", "/me")).status, 200);
   await call("POST", "/lock");
   const tries = await Promise.all(Array.from({ length: 20 }, (_, i) => call("POST", "/lock/open", { pin: String(1000 + i) })));
@@ -124,7 +128,7 @@ test("PIN zamyka API, zgadywanie ma limit, a druga sesja też jest zamknięta", 
   assert.equal((await call("GET", "/me")).status, 423);
   assert.equal((await call("POST", "/lock/open", { pin: "5555" })).status, 200);
   assert.equal((await call("GET", "/me")).data.pin, true);
-  await call("DELETE", "/lock/pin");
+  assert.equal((await call("DELETE", "/lock/pin", { current: "5555" })).status, 200);
 });
 test("powiadomienia: obcy adres odrzucony, najwyżej raz dziennie", async () => {
   const call = await login();

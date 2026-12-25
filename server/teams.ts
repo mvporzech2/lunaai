@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { Request, Response, Router } from "express";
 import { z } from "zod";
 import { collection, countMessage, isMinor } from "./db.ts";
-import { addCopy, sharable } from "./learn.ts";
+import { addCopy, dropCopy, sharable } from "./learn.ts";
 import { LANGUAGES, UNITS, type Lang } from "../shared/languages.ts";
 import { lessonCount, type Unit } from "../shared/learn.ts";
 import { NICKS, TEAM_CODE, TEAM_MAX, type Invite, type Team } from "../shared/team.ts";
@@ -80,7 +80,10 @@ export function teamRoutes(r: Router) {
     if (t.lang && await members().findOne({ user_id: uid, course: t.lang, ...live() })) return bad(res, "Uczysz się już tego języka w innej drużynie. Najpierw z niej wyjdź.", 409);
     if (!await countMessage(`${uid}:razem`, DAILY, uid)) return bad(res, "Na dziś wystarczy nowych drużyn. Wróć jutro!", 429);
     const course = t.lang ?? await addCopy(req.user, t.title, t.units, t.expires_at);
-    if (!await sit(t, uid, course, nick.data)) return bad(res, `W jednej drużynie mieści się ${TEAM_MAX} osób.`, 409);
+    const seated = await sit(t, uid, course, nick.data);
+    // Zabrakło miejsca albo drugie kliknięcie było szybsze: ta kopia kursu nie jest już potrzebna.
+    if (!t.lang && (await members().findOne({ _id: `${t._id}:${uid}` }))?.course !== course) await dropCopy(uid, course);
+    if (!seated) return bad(res, `W jednej drużynie mieści się ${TEAM_MAX} osób.`, 409);
     res.json(await listTeams(uid));
   });
   // Kurs zostaje na koncie, znika tylko miejsce w drużynie. Po ostatniej osobie znika też zaproszenie.

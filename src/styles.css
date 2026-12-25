@@ -383,8 +383,8 @@ select { font: inherit; width: 100%; border: 1.5px solid var(--line); border-rad
 .lock-card { position: relative; z-index: 1; display: grid; justify-items: center; gap: .6rem; text-align: center; width: min(320px, 100%); }
 .lock-card h1 { font-size: 1.5rem; }
 .pin-dots { display: flex; gap: .8rem; height: 30px; align-items: center; }
-.pin-dots i { width: 16px; height: 16px; border-radius: 50%; background: #c3d3e6; transition: background .25s, opacity .25s; } .pin-dots i[data-maybe=true] { opacity: .45; } .pin-dots i[data-on=true] { background: var(--lagoon); opacity: 1; }
-.pin-hint { color: var(--muted); font-size: .92rem; margin: -.4rem 0 0; }
+.pin-dots i { width: 16px; height: 16px; border-radius: 50%; background: #c3d3e6; transition: background .25s, opacity .25s; } .pin-dots i[data-on=true] { background: var(--lagoon); opacity: 1; }
+.pin-hint { max-width: 30ch; text-align: center; text-wrap: balance; color: var(--muted); font-size: .92rem; margin: -.4rem 0 0; }
 .keypad { display: grid; grid-template-columns: repeat(3, 76px); gap: .7rem; margin: .3rem 0 .6rem; }
 .keypad button { height: 66px; display: grid; place-items: center; border-radius: 24px; background: var(--glass); font: 600 1.4rem var(--display); box-shadow: var(--shadow); }
 .lock-card .error:empty { display: none; }
@@ -416,7 +416,7 @@ select { font: inherit; width: 100%; border: 1.5px solid var(--line); border-rad
 :root[data-theme=dark] .file:hover { background: #5a2a24; }
 :root[data-theme=dark] .month [data-kind=predicted], :root[data-theme=dark] .legend [data-kind=predicted]::before { background: #3a2224; }
 :root[data-theme=dark] .plot .cross { stroke: #55658e; }
-:root[data-theme=dark] .pin-dots i { background: #3a4a70; }
+:root[data-theme=dark] .pin-dots i:not([data-on=true]) { background: #3a4a70; } :root[data-theme=dark] .pin-dots i[data-on=true] { background: var(--lagoon-mid); }
 :root[data-theme=dark] .week-card { background: linear-gradient(160deg, #3a3020, #3b2426 55%, #163a3e); }
 :root[data-theme=dark] .week-card header p { color: var(--muted); }
 :root[data-theme=dark] .waves svg:nth-child(1) { fill: #6b4a2a; opacity: .55; }

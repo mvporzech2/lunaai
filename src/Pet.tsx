@@ -1,14 +1,13 @@
-// Aksolotl w Informacjach: scena, głaskanie palcem lub myszką, karmienie, zabawy, więź i wybór odmiany kafelkami.
+// Aksolotl w Informacjach: scena, głaskanie palcem lub myszką (bez dźwięków), więź i wybór odmiany kafelkami.
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Bath, Check, Feather, Hand, HandHeart, Heart, Moon, Music, PartyPopper, Pencil, Shirt, Sparkles, Utensils, Volleyball } from "lucide-react";
+import { Check, Heart, Pencil, Shirt, Sparkles } from "lucide-react";
 import type { Me } from "../shared/types.ts";
 import { BODY_SLOTS, bondOf, BOND_DAILY, BREEDS, heartsWord, itemsOf, KINDS, NAKED, PET_NAME_MAX, WEAR, type FullWear, type Kind } from "../shared/wardrobe.ts";
 import { ACTS, type ActId } from "./acts.ts";
 import { api, message, today } from "./api.ts";
 import { feel } from "./feel.ts";
 import { Pluska } from "./Pluska.tsx";
-import { FOODS } from "./props.tsx";
 import { DARK_SCENES, Scenery } from "./Scenery.tsx";
 import { HEART, irisOf } from "./skin.tsx";
 import { useToast } from "./ui.tsx";
@@ -38,7 +37,7 @@ export function useStroke(onLove: () => void) {
     way.current += step; sum.current += step; moved.current += step;
     if (moved.current < 26) return;
     setStroking(true); clearTimeout(stop.current); stop.current = window.setTimeout(() => { setStroking(false); moved.current = 0; }, 650);
-    if (way.current > EVERY) { way.current = 0; const box = e.currentTarget.getBoundingClientRect(); burst(p.x - box.left, p.y - box.top); feel.purr(); }
+    if (way.current > EVERY) { way.current = 0; const box = e.currentTarget.getBoundingClientRect(); burst(p.x - box.left, p.y - box.top); feel.tap(); }
     if (sum.current > LOVE) { sum.current = 0; love.current(); }
   };
   const on = { onPointerDown: () => { moved.current = 0; }, onPointerMove: move, onPointerLeave: () => { last.current = null; } };
@@ -86,15 +85,8 @@ export function PetStage({ wear, size = 250, doing, onLove = () => {}, onTap, sa
 
 // ---------- opieka ----------
 const LINES: Partial<Record<ActId, string[]>> = {
-  glaskany: ["Mrrr… jeszcze za uchem.", "Tak dobrze!", "Nie przestawaj."], laskotki: ["Hihi, przestań!", "Łaskocze!", "Ha, ha, ha!"], tuli: ["Najlepszy uścisk.", "Ciepło mi.", "Dobrze, że jesteś."],
-  piatka: ["Piątka!", "Jest moc!", "Drużyna!"], kapiel: ["Bul, bul, bul.", "Pachnę bąbelkami!", "Jeszcze plecy!"], pilka: ["Patrz na to!", "Raz, dwa, trzy!", "Łap!"], taniec: ["To moja piosenka!", "Zatańcz ze mną!", "Hop, hop!"],
-  zajada: ["Pycha!", "Mniam, dokładka?", "Kocham jeść."], szlafmyca: ["Dobranoc…", "Śni mi się laguna.", "Chrrr…"], calus: ["Dla Ciebie!", "Cmok!", "To za wszystko."],
+  glaskany: ["Mrrr… jeszcze za uchem.", "Tak dobrze!", "Nie przestawaj."], laskotki: ["Hihi, przestań!", "Łaskocze!", "Ha, ha, ha!"],
 };
-const CARE: { act: ActId; label: string; icon: typeof Hand; tone: number }[] = [
-  { act: "glaskany", label: "Pogłaszcz", icon: Hand, tone: 0 }, { act: "zajada", label: "Nakarm", icon: Utensils, tone: 1 }, { act: "laskotki", label: "Połaskocz", icon: Feather, tone: 2 },
-  { act: "tuli", label: "Przytul", icon: HandHeart, tone: 3 }, { act: "piatka", label: "Piątka", icon: PartyPopper, tone: 4 }, { act: "kapiel", label: "Wykąp", icon: Bath, tone: 5 },
-  { act: "pilka", label: "Piłka", icon: Volleyball, tone: 1 }, { act: "taniec", label: "Zatańcz", icon: Music, tone: 2 }, { act: "szlafmyca", label: "Uśpij", icon: Moon, tone: 5 },
-];
 /** Prowadzi zabawę: co aksolotl robi, co mówi i kiedy kończy. */
 export function useCare(onLove: () => void) {
   const [doing, setDoing] = useState<Doing>(null), [say, setSay] = useState(""), n = useRef(0);
@@ -102,23 +94,10 @@ export function useCare(onLove: () => void) {
   const play = (act: ActId, prop?: string) => {
     const lines = LINES[act] ?? [];
     setDoing({ act, prop, key: ++n.current }); setSay(lines[n.current % lines.length] ?? "");
-    if (act === "zajada") feel.munch(); else if (act === "laskotki") feel.giggle(); else if (act === "glaskany" || act === "tuli") feel.purr(); else feel.pop(n.current);
+    feel.tap();
     onLove();
   };
   return { doing, say, play };
-}
-function CareTiles({ play }: { play: (act: ActId, prop?: string) => void }) {
-  const [menu, setMenu] = useState(false);
-  return (
-    <div className="care">
-      <div className="care-tiles">{CARE.map((c) => (
-        <motion.button key={c.act} data-tone={c.tone} whileTap={{ scale: 0.9 }} whileHover={{ y: -3 }} aria-expanded={c.act === "zajada" ? menu : undefined} onClick={() => (c.act === "zajada" ? (feel.tap(), setMenu(!menu)) : play(c.act))}><c.icon size={24} /><span>{c.label}</span></motion.button>))}</div>
-      <AnimatePresence initial={false}>{menu && (
-        <motion.div className="menu-wrap" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}>
-          <div className="foods" role="group" aria-label="Przysmaki">{Object.entries(FOODS).map(([id, f]) => <motion.button key={id} whileTap={{ scale: 0.86 }} aria-label={f.label} title={f.label} onClick={() => play("zajada", `jedzenie-${id}`)}><svg viewBox="-24 -24 48 48" width="46" height="46" aria-hidden="true">{f.art}</svg></motion.button>)}</div>
-        </motion.div>)}</AnimatePresence>
-    </div>
-  );
 }
 
 // ---------- karta w Informacjach ----------
@@ -129,13 +108,12 @@ export function PetCard({ me, setMe, styling, onStyle }: { me: Me; setMe: (m: Me
   const { doing, say, play } = useCare(love), b = bondOf(me.pet.bond);
   return (
     <aside className="pet-card">
-      <PetStage wear={me.wear} doing={doing} say={say} onLove={love} onTap={() => play("laskotki")}><small className="pet-tip">Przesuń po mnie palcem lub myszką</small></PetStage>
+      <PetStage wear={me.wear} doing={doing} say={say} onLove={() => (doing ? love() : play("glaskany"))} onTap={() => play("laskotki")}><small className="pet-tip">Przesuń po mnie palcem lub myszką</small></PetStage>
       <PetName me={me} setMe={setMe} />
       <div className="bond" aria-label={`Więź: ${b.title}, ${me.pet.bond} ${heartsWord(me.pet.bond)}`}>
         <Heart size={22} fill="currentColor" /><div><b>{b.title}</b><span className="bond-bar"><motion.i initial={false} animate={{ width: `${Math.max(3, b.part * 100)}%` }} transition={{ type: "spring", stiffness: 120, damping: 18 }} /></span></div><em>{me.pet.bond}</em>
       </div>
       {now >= BOND_DAILY && <p className="muted pet-note">Dzisiejsze serduszka już zebrane. Głaskać możesz dalej.</p>}
-      <CareTiles play={play} />
       <div className="pet-go"><button className="primary" aria-pressed={styling} onClick={() => onStyle(!styling)}>{styling ? <><Check size={18} /> Gotowe</> : <><Sparkles size={18} /> Wybierz z {KINDS.length} aksolotli</>}</button><a className="secondary" href="#garderoba"><Shirt size={18} /> Garderoba</a></div>
     </aside>
   );

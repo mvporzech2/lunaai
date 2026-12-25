@@ -51,7 +51,7 @@ const INDEXES: [string, Record<string, 1 | -1>, CreateIndexesOptions?][] = [
   ["dates", { user_id: 1, key: 1 }, UNIQUE],
   ["follow_ups", { user_id: 1, key: 1 }, UNIQUE],
   ["weeks", { user_id: 1, week: 1 }, UNIQUE],
-  ["push", { user_id: 1 }], ["passkeys", { user_id: 1 }], ["goals", { user_id: 1 }], ["learn_stats", { user_id: 1 }], ["letters", { user_id: 1, open_on: 1 }],
+  ["courses", { status: 1, next_at: 1 }], ["push", { user_id: 1 }], ["passkeys", { user_id: 1 }], ["goals", { user_id: 1 }], ["learn_stats", { user_id: 1 }], ["letters", { user_id: 1, open_on: 1 }],
   ["favorites", { user_id: 1, message_id: 1 }, UNIQUE], ["plans", { user_id: 1, key: 1 }, UNIQUE], ["bottles", { user_id: 1, sent_at: -1 }], ["bottles", { expires_at: 1 }, EXPIRES],
   ["team_members", { team: 1, seat: 1 }, UNIQUE], ["team_members", { team: 1, nick: 1 }, UNIQUE], ["teams", { expires_at: 1 }, EXPIRES],
   // Zdjęcia, kursy i ich postępy MongoDB kasuje sama po terminie.
@@ -113,12 +113,14 @@ export async function upsertUser(sub: string, email: string, picture: string | n
   }, { upsert: true, returnDocument: "after" }))!;
 }
 type Profile = { name: string; gender: Gender; height: number; relationship: Relationship };
+/** false: profil uzupełniło już równoległe zapytanie. Bez tego warunku dałoby się w ten sposób zmienić wiek. */
 export async function saveOnboarding(id: string, p: Profile & { age: number; wear?: Wear; petName?: string; healthTab: boolean; parentConsent: boolean }) {
   const now = new Date();
-  await users.updateOne({ _id: id }, { $set: {
+  const saved = await users.updateOne({ _id: id, consent_at: null }, { $set: {
     name: p.name, gender: p.gender, height: p.height, relationship: p.relationship, wear: p.wear ?? {}, ...(p.petName && { pet_name: p.petName }), age: p.age, age_set_at: now,
     health_tab: p.healthTab, parent_consent: p.parentConsent, consent_at: now,
   } });
+  return saved.matchedCount > 0;
 }
 export async function updateProfile(id: string, p: Partial<Profile> & { healthTab?: boolean }) {
   const { healthTab, ...rest } = p;
@@ -149,11 +151,19 @@ export async function lockChat(uid: string, waitMs: number): Promise<string | nu
 export async function unlockChat(uid: string, id: string) { await users.updateOne({ _id: uid, "chat_lock.id": id }, { $unset: { chat_lock: "" } }); }
 /** Konto kasujemy na końcu: po przerwanym usuwaniu można je ponowić. */
 export async function deleteUser(id: string) {
-  const own = { user_id: id };
+  const own = { user_id: id }, teams = await database.collection<{ team: string }>("team_members").distinct("team", own);
   await Promise.all(OWNED.map((name) => database.collection(name).deleteMany(own)));
+  // Zaproszenie ma kopię kursu, więc bez ostatniej osoby też znika.
+  const busy = await database.collection<{ team: string }>("team_members").distinct("team", { team: { $in: teams } });
+  await database.collection<{ _id: string }>("teams").deleteMany({ _id: { $in: teams.filter((t) => !busy.includes(t)) } });
   await users.deleteOne({ _id: id });
   await sessions.deleteMany(own);
+  // Zapytanie, które trwało w trakcie usuwania, mogło jeszcze coś dopisać.
+  await Promise.all(OWNED.map((name) => database.collection(name).deleteMany(own)));
 }
+
+/** Model odpowiada długo. Przed zapisem sprawdzamy, czy konta w tym czasie nie usunięto. */
+export const stillHere = async (id: string) => !!(await users.findOne({ _id: id }, { projection: { _id: 1 } }));
 
 export const createSession = (hash: string, userId: string, expires: number) =>
   sessions.insertOne({ _id: hash, user_id: userId, expires_at: new Date(expires) });
@@ -169,7 +179,7 @@ export const listConversations = async (uid: string): Promise<Conversation[]> =>
   (await conversations.find({ user_id: uid }).sort({ updated_at: -1 }).toArray()).map((c) => ({ id: c._id, title: c.title, updated_at: c.updated_at.toISOString(), ...(c.mode && { mode: c.mode }) }));
 export const ownsConversation = async (uid: string, id: string) => !!(await conversations.findOne({ _id: id, user_id: uid }));
 export const conversationMode = async (uid: string, id: string) => (await conversations.findOne({ _id: id, user_id: uid }))?.mode;
-export const setConversationMode = (uid: string, id: string, mode: Mode | null) => conversations.updateOne({ _id: id, user_id: uid }, mode ? { $set: { mode } } : { $unset: { mode: "" } });
+export const setConversationMode = async (uid: string, id: string, mode: Mode | null) => (await conversations.updateOne({ _id: id, user_id: uid }, mode ? { $set: { mode } } : { $unset: { mode: "" } })).matchedCount > 0;
 /** Odhaczone punkty listy i odpowiedzi z quizu zostają przy wiadomości. */
 export const saveTicks = async (uid: string, message: string, block: number, picked: number[]) =>
   (await messages.updateOne({ _id: message, user_id: uid, role: "assistant" }, { $set: { [`meta.ticks.${block}`]: picked } })).matchedCount > 0;
@@ -188,6 +198,16 @@ export async function listMessages(uid: string, conv: string, limit = 0): Promis
   const list = await messages.find({ conversation_id: conv, user_id: uid }).sort({ _id: -1 }).limit(limit).toArray();
   return list.reverse().map((m) => ({ id: m._id, role: m.role, content: m.content, meta: m.meta }));
 }
+/** Wszystkie wiadomości naraz, z podziałem na rozmowy. Do pobrania danych. */
+export async function allMessages(uid: string): Promise<Map<string, Message[]>> {
+  const out = new Map<string, Message[]>();
+  for await (const m of messages.find({ user_id: uid }).sort({ _id: 1 })) {
+    const list = out.get(m.conversation_id) ?? [];
+    list.push({ id: m._id, role: m.role, content: m.content, meta: m.meta });
+    out.set(m.conversation_id, list);
+  }
+  return out;
+}
 export async function addMessage(uid: string, conv: string, role: "user" | "assistant", content: string, meta: ChatMeta = {}) {
   const _id = newId(), now = new Date();
   await messages.insertOne({ _id, user_id: uid, conversation_id: conv, role, content, meta, created_at: now });
@@ -200,7 +220,8 @@ export async function dropMessage(id: string, conv: string) {
 }
 /** Zlicza wiadomość; zwraca false po przekroczeniu dobowego limitu. */
 export async function countMessage(uid: string, limit: number, owner = uid): Promise<boolean> {
-  const day = new Date().toISOString().slice(0, 10);
+  // Limit wraca o polskiej północy, a nie o pierwszej lub drugiej w nocy.
+  const day = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Warsaw" });
   const row = await usage.findOneAndUpdate({ _id: `${uid}:${day}` },
     { $inc: { count: 1 }, $setOnInsert: { user_id: owner, expires_at: new Date(Date.now() + 2 * 86_400_000) } }, { upsert: true, returnDocument: "after" });
   return row!.count <= limit;
@@ -273,10 +294,10 @@ export async function saveLog(uid: string, { date, tags, note, temperature, weig
 }
 /** Dodaje tylko brakujące wpisy, więc przerwany import można bezpiecznie powtórzyć. */
 export async function importHealth(uid: string, found: { start: string; end: string | null }[], days: DayLog[]) {
-  const starts = (await listPeriods(uid)).map((p) => p.start);
-  const freshPeriods = found.filter((p) => !starts.some((s) => Math.abs(diffDays(s, p.start)) <= 10));
-  const existing = new Set((await listLogs(uid)).map((l) => l.date));
-  const freshLogs = days.filter((l) => !existing.has(l.date));
+  // Listy rosną w trakcie, więc powtórki w samym pliku też odpadają.
+  const starts = (await listPeriods(uid)).map((p) => p.start), existing = new Set((await listLogs(uid)).map((l) => l.date));
+  const freshPeriods = found.filter((p) => !starts.some((s) => Math.abs(diffDays(s, p.start)) <= 10) && starts.push(p.start));
+  const freshLogs = days.filter((l) => !existing.has(l.date) && existing.add(l.date));
   if (freshPeriods.length) await periods.insertMany(freshPeriods.map((p) => ({ _id: newId(), user_id: uid, start: p.start, end: p.end })));
   if (freshLogs.length) await logs.insertMany(freshLogs.map((l) => ({ _id: newId(), user_id: uid, ...l })));
   return { periods: freshPeriods.length, logs: freshLogs.length };

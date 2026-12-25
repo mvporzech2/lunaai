@@ -48,6 +48,9 @@ export function Waves() {
 }
 
 /** Szare paski w miejscu treści, która zaraz się wczyta. */
+/** Adres okładki kafelka. Przeglądarka trzyma obrazki przez dobę, więc po ich wymianie trzeba podnieść numer. */
+export const cover = (name: string) => `/okladki/${name}.jpg?v=2`;
+
 /** Bąbelki: AI właśnie coś pisze albo układa. Kolor wybiera gen.css z motywu i nastroju. */
 export const Gen = ({ size = 26 }: { size?: number }) => <i className="gen" style={{ width: size, height: size }} aria-hidden="true" />;
 /** Pobiera GIF w bieżącym kolorze wcześniej, żeby był gotowy, zanim wiadomość wyjdzie. */

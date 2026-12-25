@@ -7,7 +7,8 @@ self.addEventListener("push", (e) => {
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = new URL(e.notification.data.url, self.location.origin).href;
+  // Powiadomienie otwiera tylko Lunę, nigdy innej strony.
+  const to = new URL(e.notification.data?.url ?? "/", self.location.origin), url = to.origin === self.location.origin ? to.href : self.location.origin;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (all) => {
     if (!all[0]) return self.clients.openWindow(url);
     await all[0].focus();

@@ -2,7 +2,7 @@
 import { ObjectId } from "mongodb";
 import { collection, getSummary, hasHealth, listPeriods, type User } from "./db.ts";
 import { lettersReady } from "./keep.ts";
-import { listPlans } from "./plans.ts";
+import { listPlans, PlanError } from "./plans.ts";
 import { yearOpen } from "../shared/year.ts";
 import { addDays, analyze } from "../shared/cycle.ts";
 import { moodAverage, todayCards, weekStart, type Card, type FollowUp, type ImportantDate, type Mood, type Today, type Week } from "../shared/life.ts";
@@ -15,6 +15,7 @@ type WeekDoc = Owned & Week;
 const moods = () => collection<MoodDoc>("moods"), dates = () => collection<DateDoc>("dates");
 const follows = () => collection<FollowDoc>("follow_ups"), weeks = () => collection<WeekDoc>("weeks");
 const newId = () => new ObjectId().toHexString();
+const DATES_MAX = 200;
 const fold = (s: string) => s.trim().toLocaleLowerCase("pl");
 
 const toMood = ({ date, score, factors, note }: MoodDoc): Mood => ({ date, score, factors, note });
@@ -28,7 +29,9 @@ export const listDates = async (uid: string): Promise<ImportantDate[]> =>
   (await dates().find({ user_id: uid }).sort({ month: 1, day: 1 }).toArray()).map((d) => ({ id: d._id, kind: d.kind, who: d.who, month: d.month, day: d.day, year: d.year }));
 /** Ten sam rodzaj i osoba to poprawka daty, nie druga data. Nieznany rok nie kasuje znanego. */
 export async function saveDate(uid: string, { who, kind, year, ...d }: Omit<ImportantDate, "id">) {
-  await dates().updateOne({ user_id: uid, key: `${kind}:${fold(who)}` },
+  const key = `${kind}:${fold(who)}`;
+  if (await dates().countDocuments({ user_id: uid }) >= DATES_MAX && !await dates().findOne({ user_id: uid, key })) throw new PlanError(`Mieści się tu ${DATES_MAX} ważnych dat. Usuń którąś, żeby dodać nową.`);
+  await dates().updateOne({ user_id: uid, key },
     { $set: { ...d, who, kind, ...(year != null && { year }) }, $setOnInsert: { _id: newId(), ...(year == null && { year: null }) } }, { upsert: true });
 }
 export const deleteDate = (uid: string, id: string) => dates().deleteOne({ _id: id, user_id: uid });

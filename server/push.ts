@@ -1,9 +1,9 @@
 // Powiadomienia web push: najwyżej jedno dziennie na osobę, wieczorem.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { generateVAPIDKeys, sendNotification, WebPushError } from "web-push";
-import type { Router } from "express";
+import type { Request, Router } from "express";
 import { z } from "zod";
-import { collection, type User } from "./db.ts";
+import { collection, countMessage, type User } from "./db.ts";
 import { cardsFor } from "./life.ts";
 import { APP_URL } from "./config.ts";
 import type { Card } from "../shared/life.ts";
@@ -80,12 +80,17 @@ export async function sendReminders(clock = warsaw()): Promise<number> {
   return sent;
 }
 
+/** Z ustawionym CRON_SECRET zadania w tle uruchamia tylko Vercel i sam serwer. */
+export function cronAllowed(req: Request) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return true;
+  const given = Buffer.from(req.get("authorization") ?? ""), wanted = Buffer.from(`Bearer ${secret}`);
+  return given.length === wanted.length && timingSafeEqual(given, wanted);
+}
 /** Vercel woła tę trasę raz dziennie (vercel.json). Bez logowania, dlatego nic nie zdradza i nie działa częściej niż co 10 minut. */
 export function cronRoute(r: Router) {
   r.get("/cron", async (req, res) => {
-    const secret = process.env.CRON_SECRET;
-    const given = Buffer.from(req.get("authorization") ?? ""), wanted = Buffer.from(`Bearer ${secret}`);
-    if (secret && (given.length !== wanted.length || !timingSafeEqual(given, wanted))) { res.status(401).json({ error: "Brak dostępu." }); return; }
+    if (!cronAllowed(req)) { res.status(401).json({ error: "Brak dostępu." }); return; }
     await settings().updateOne({ _id: "cron" }, { $setOnInsert: { at: new Date(0) } }, { upsert: true });
     const turn = await settings().updateOne({ _id: "cron", at: { $lt: new Date(Date.now() - 600_000) } }, { $set: { at: new Date() } });
     if (turn.modifiedCount) await sendReminders();
@@ -97,7 +102,12 @@ export function pushRoutes(r: Router) {
   r.put("/push", async (req, res) => {
     const p = SubBody.safeParse(req.body);
     if (!p.success) { res.status(400).json({ error: "Ta przeglądarka nie obsługuje powiadomień." }); return; }
+    const uid = req.user._id;
+    if (!await countMessage(`${uid}:push`, 20, uid)) { res.status(429).json({ error: "Dziś powiadomienia były już włączane wiele razy. Wróć jutro." }); return; }
     const _id = idOf(p.data.endpoint);
+    // Dwadzieścia urządzeń wystarczy każdemu. Przy kolejnym odpada najstarsze.
+    const old = await subs().find({ user_id: uid, _id: { $ne: _id } }, { projection: { _id: 1 } }).sort({ $natural: 1 }).toArray();
+    if (old.length >= 20) await subs().deleteMany({ _id: { $in: old.slice(0, old.length - 19).map((s) => s._id) } });
     await subs().updateOne({ _id }, { $set: { user_id: req.user._id, ...p.data } }, { upsert: true });
     const sub = (await subs().findOne({ _id }))!;
     const ok = await send(sub, { title: "Luna", body: "Powiadomienia działają. Będę pisać najwyżej raz dziennie i wtedy, gdy skończę Twój kurs.", url: "/#rozmowa" });

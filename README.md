@@ -21,7 +21,7 @@ Czat z AI, który sam prowadzi notatki o Twoim życiu. Na pasku: Rozmowa (także
 - `server/slownik.ts`: słownik polszczyzny (pewne poprawki, ściąga z form, wołacze). Nowy błąd Luny dopisz tutaj. `server/zegar.ts`: data, godzina i święta.
 - `server/ai.ts`: model i narzędzia, którymi Luna zapisuje notatki, kalendarz i wygląd aksolotla.
 - `server/db.ts`, `server/mongo.ts`: MongoDB.
-- `shared/wardrobe.ts`: 15 odmian aksolotla, wzory, skrzela, oczy, stroje, tła i więź. `src/Pluska.tsx`, `src/skin.tsx`, `src/props.tsx`, `src/acts.ts`: rysunek SVG i animacje. `src/Pet.tsx`: głaskanie, karmienie, zabawy i wybór odmiany.
+- `shared/wardrobe.ts`: 15 odmian aksolotla, wzory, skrzela, oczy, stroje, tła i więź. `src/Pluska.tsx`, `src/skin.tsx`, `src/props.tsx`, `src/acts.ts`: rysunek SVG i animacje. `src/Pet.tsx`: głaskanie i wybór odmiany.
 - `shared/bottle.ts`, `server/bottles.ts`, `src/Bottle.tsx`: list w butelce. Link `/#butelka=…` otwiera się bez logowania i działa 90 dni. Numer w linku jest losowy (128 bitów), więc nie da się go zgadnąć.
 - `server/mail.ts`: maile (Resend) i ich szablon w stylu Luny. `src/theme.ts`: jasny, ciemny albo systemowy motyw.
 - `server/life.ts`, `server/weekly.ts`, `server/push.ts`, `server/lock.ts`: nastrój, ważne daty, powroty do tematów, podsumowanie tygodnia, powiadomienia i blokada.
@@ -34,7 +34,7 @@ Czat z AI, który sam prowadzi notatki o Twoim życiu. Na pasku: Rozmowa (także
 - `src/Break.tsx`, `shared/games.ts`: gry na przerwę i lista słów. `src/feel.ts`, `src/grow.ts`, `src/vibe.css`: dźwięki, wibracje, przejścia i kolory z nastroju.
 - `shared/party.ts`, `server/party.ts`, `src/Party.tsx`: Impreza na jednym telefonie. Imiona graczy zostają na urządzeniu.
 - `src/gen.css`, `src/gen`: bąbelki przy generowaniu, osobny GIF dla każdego motywu i nastroju.
-- `public/okladki`: okładki kafelków. Część rysuje `tools/okladki` (własny shader, bez zewnętrznych usług): `node tools/okladki/render.mjs public/okladki`.
+- `public/okladki`: okładki kafelków. Wszystkie są z generatora obrazów w jednym stylu (miękka plastelina, morze, ciepłe światło). Po podmianie pliku podnieś numer w `cover` w `src/ui.tsx`.
 - `shared/flo.ts`: odczyt eksportu z Flo (JSON, TXT). Flo nie publikuje opisu formatu.
 - `shared/cycle.ts`: obliczenia cyklu i prognozy.
 
@@ -48,6 +48,13 @@ Wiek można poprawić tylko z serwera: `npm run set-age -- adres@email 19`.
 `node test/fake-ai.ts` oraz `node --env-file=test/fake.env server/index.ts` (http://localhost:3100).
 
 Wdrożenie w internecie: [VERCEL.md](VERCEL.md). `server/app.ts` to wspólne API, `server/index.ts` uruchamia je lokalnie, a `api/index.ts` na Vercel.
+
+## Bezpieczeństwo
+
+- Zmiana PIN-u, wyłączenie blokady i usunięcie konta wymagają obecnego PIN-u, a po zmianie pozostałe urządzenia od razu się blokują. W Profilu można też wylogować inne urządzenia.
+- Nagłówki, w tym politykę treści (CSP), ustawia `vercel.json`, a `server/index.ts` używa tych samych. Po zmianie skryptu motywu w `index.html` popraw jego skrót SHA-256 w `vercel.json`. Pilnuje tego test.
+- `CRON_SECRET` na Vercel (długi losowy tekst) sprawia, że zadania w tle uruchomi tylko Vercel. Bez niego też działają, ale może je wywołać każdy.
+- `test/bezpieczenstwo.test.ts` sprawdza znane luki. Nową dopisz tam razem z poprawką.
 
 ## Przed udostępnieniem innym
 

@@ -8,7 +8,7 @@ import { MOODS } from "../shared/life.ts";
 import { api, message, today } from "./api.ts";
 import { GOAL_PIC } from "./Goals.tsx";
 import { warmInfo } from "./notes.ts";
-import { Gen, Page, useToast } from "./ui.tsx";
+import { cover, Gen, Page, useToast } from "./ui.tsx";
 import { Pluska } from "./Pluska.tsx";
 import type { ActId } from "./acts.ts";
 import { feel } from "./feel.ts";
@@ -46,7 +46,7 @@ export function MorePage({ me, year }: { me: Me; year: number | null }) {
       <motion.nav ref={list} className="tiles" data-health={me.hasHealth} aria-label="Pozostałe miejsca" initial={back ? "on" : "off"} animate="on" variants={{ on: { transition: { staggerChildren: 0.055 } } }}>
         {tiles.map((t) => (
           <motion.a key={t.id} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; feel.open(); growFrom(e.currentTarget, t.id); }} href={`#${t.id}`} className={`tile ${t.size}`} variants={{ off: { opacity: 0, scale: 0.72, y: 34 }, on: { opacity: 1, scale: 1, y: 0, transition: { type: "spring", stiffness: 340, damping: 22 } } }}>
-            {t.act ? <i className="tile-art" aria-hidden="true"><Pluska size={150} act={t.act} /></i> : <img src={`/okladki/${t.img}.jpg`} alt="" draggable={false} />}<span><b>{t.title}</b><small>{t.text}</small></span>
+            {t.act ? <i className="tile-art" aria-hidden="true"><Pluska size={150} act={t.act} /></i> : <img src={cover(t.img!)} alt="" draggable={false} />}<span><b>{t.title}</b><small>{t.text}</small></span>
           </motion.a>
         ))}
       </motion.nav>
@@ -76,7 +76,7 @@ export function WritePage() {
         </form>
         <div className="variants" aria-live="polite">
           {busy && <div className="center-in"><Gen size={84} /></div>}
-          {!busy && !out && <img className="write-pic" src="/okladki/pisanie.jpg" alt="" />}
+          {!busy && !out && <img className="write-pic" src={cover("pisanie")} alt="" />}
           {!busy && out && <>{out.variants.map((v, i) => (
             <motion.article key={v.tone} className="card variant" data-tone={v.tone} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1, type: "spring", stiffness: 200, damping: 20 }}>
               <header><h2>{TONE[v.tone]}</h2><button className="secondary" onClick={() => void copy(v.tone, v.text)}>{copied === v.tone ? <><Check size={16} /> Skopiowane</> : <><Copy size={16} /> Kopiuj</>}</button></header><p>{v.text}</p>
