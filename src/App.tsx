@@ -21,6 +21,11 @@ import { AskHost } from "./Ask.tsx";
 import { GoalsPage } from "./Goals.tsx";
 import { CalmPage } from "./Calm.tsx";
 import { MemoriesPage, MorePage, WritePage } from "./More.tsx";
+import { FavoritesPage, forgetLetter, LettersPage } from "./Letters.tsx";
+import { WardrobePage } from "./Wardrobe.tsx";
+import { YearPage } from "./Year.tsx";
+import { forgetInvite, invited, takeInvite } from "./Team.tsx";
+import { WearContext } from "./Pluska.tsx";
 
 const TABS = [
   { id: "rozmowa", label: "Rozmowa", icon: TalkIcon },
@@ -28,7 +33,7 @@ const TABS = [
   { id: "profil", label: "Profil", icon: PersonIcon },
 ] as const;
 /** Miejsca otwierane z kafelków w zakładce „Inne”. */
-const INSIDE = ["nauka", "cele", "spokoj", "dziennik", "informacje", "zdrowie", "pisanie", "wspomnienia"] as const;
+const INSIDE = ["nauka", "cele", "spokoj", "dziennik", "informacje", "zdrowie", "pisanie", "wspomnienia", "listy", "ulubione", "garderoba", "rok"] as const;
 type Tab = (typeof TABS)[number]["id"] | (typeof INSIDE)[number];
 
 /** Link z maila: token zabieramy z adresu od razu, żeby nie został w historii przeglądarki. */
@@ -39,10 +44,10 @@ function takeResetToken() {
 }
 
 export function App() {
-  const [resetToken, setResetToken] = useState(takeResetToken);
+  const [resetToken, setResetToken] = useState(() => { takeInvite(); return takeResetToken(); });
   useEffect(() => {
     // Link może też trafić do karty, w której Luna jest już otwarta.
-    const check = () => { const t = takeResetToken(); if (t) setResetToken(t); };
+    const check = () => { takeInvite(); const t = takeResetToken(); if (t) setResetToken(t); };
     addEventListener("hashchange", check);
     return () => removeEventListener("hashchange", check);
   }, []);
@@ -72,7 +77,7 @@ export function App() {
   }, [lock]);
   const logOut = async () => {
     try { await pushOff(); await api("POST", "/auth/logout"); } catch (e) { setError(message(e)); return; }
-    void forgetFaces().catch(() => {}); forgetDraft(); forgetNotes(); location.hash = ""; setMe(null); setLocked(false);
+    void forgetFaces().catch(() => {}); forgetDraft(); forgetLetter(); forgetInvite(); forgetNotes(); location.hash = ""; setMe(null); setLocked(false);
   };
 
   if (resetToken) return <ToastProvider><PinReset token={resetToken} onDone={() => { setResetToken(null); void load(); }} /></ToastProvider>;
@@ -95,6 +100,8 @@ function Shell({ me, setMe, refresh, logOut }: { me: Me; setMe: (m: Me | null) =
   const [tab, setTab] = useState<Tab>(read);
   useEffect(() => {
     const go = () => setTab(read());
+    // Po zalogowaniu wracamy do zaproszenia, z którym ktoś przyszedł.
+    if (invited()) location.hash = "nauka";
     go();
     addEventListener("hashchange", go);
     return () => removeEventListener("hashchange", go);
@@ -108,7 +115,7 @@ function Shell({ me, setMe, refresh, logOut }: { me: Me; setMe: (m: Me | null) =
   const ask = (text: string) => { void chat.open(null); chat.setDraft(text); location.hash = "rozmowa"; };
 
   return (
-    <motion.div className="shell" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+    <WearContext value={me.wear}><motion.div className="shell" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
       <Fresh /><AskHost />
       <nav className="nav" aria-label="Główna nawigacja">
         <div className="brand"><Logo size={34} /><span>luna</span></div>
@@ -124,7 +131,11 @@ function Shell({ me, setMe, refresh, logOut }: { me: Me; setMe: (m: Me | null) =
         {tab === "nauka" && <LearnPage key="learn" me={me} />}
         {tab === "cele" && <GoalsPage key="goals" />}
         {tab === "spokoj" && <CalmPage key="calm" me={me} />}
-        {tab === "inne" && <MorePage key="more" me={me} />}
+        {tab === "inne" && <MorePage key="more" me={me} year={day.year ?? null} />}
+        {tab === "listy" && <LettersPage key="letters" me={me} />}
+        {tab === "ulubione" && <FavoritesPage key="favorites" openTalk={(id) => { void chat.open(id); location.hash = "rozmowa"; }} unlove={chat.unlove} />}
+        {tab === "garderoba" && <WardrobePage key="wardrobe" me={me} setMe={setMe} />}
+        {tab === "rok" && <YearPage key="year" me={me} />}
         {tab === "pisanie" && <WritePage key="write" />}
         {tab === "wspomnienia" && <MemoriesPage key="memories" open={(id) => { void chat.open(id); location.hash = "rozmowa"; }} />}
         {tab === "dziennik" && <DiaryPage key="diary" me={me} version={chat.version} onMood={onMood} />}
@@ -132,6 +143,6 @@ function Shell({ me, setMe, refresh, logOut }: { me: Me; setMe: (m: Me | null) =
         {tab === "zdrowie" && me.hasHealth && <HealthPage key="health" me={me} version={chat.version} />}
         {tab === "profil" && <ProfilePage key="profile" me={me} setMe={setMe} logOut={logOut} />}
       </AnimatePresence>
-    </motion.div>
+    </motion.div></WearContext>
   );
 }

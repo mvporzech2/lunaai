@@ -1,6 +1,7 @@
 // Miękkie tła: woda, bąbelki i płatki. Ruch robi CSS, więc nie obciąża strony i znika przy „ograniczaj ruch”.
 import { motion, useReducedMotion } from "motion/react";
 import type { Phase } from "../shared/cycle.ts";
+import type { Season } from "../shared/wardrobe.ts";
 
 const WAVE = "M0 90C200 20 400 20 600 90S1000 160 1200 90S1600 20 1800 90S2200 160 2400 90V200H0Z";
 export const Sea = ({ className = "" }: { className?: string }) => (
@@ -43,5 +44,15 @@ export function Flower({ phase }: { phase: Phase | "brak" }) {
         {Array.from({ length: 7 }, (_, i) => { const a = (i / 7) * Math.PI * 2; return <circle key={i} cx={9 * Math.cos(a)} cy={9 * Math.sin(a)} r="2.3" className="pollen-dot" />; })}
       </motion.g>
     </g>
+  );
+}
+
+/** Pora roku w tle: śnieg, płatki, słońce albo liście. */
+export function SeasonFx({ season, count = 14 }: { season: Season; count?: number }) {
+  return (
+    <div className="season-fx" data-season={season} aria-hidden="true">
+      {season === "lato" && <b />}
+      {Array.from({ length: count }, (_, i) => <i key={i} style={{ left: `${(i * 37 + 4) % 100}%`, "--s": 0.6 + ((i * 7) % 6) / 8, animationDuration: `${9 + (i % 5) * 2.2}s`, animationDelay: `${-i * 1.7}s` } as React.CSSProperties} />)}
+    </div>
   );
 }

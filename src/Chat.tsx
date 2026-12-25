@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUp, ImagePlus, Waves, CalendarHeart, CalendarCheck, Gift, HeartPulse, History, MessageCircleHeart, Mic, NotebookPen, Palette, Phone, Plus, Square, Trash2, UserRound, X } from "lucide-react";
+import { ArrowUp, Check, Copy, Heart, ImagePlus, Mail, Sparkles, Waves, CalendarHeart, CalendarCheck, Gift, HeartPulse, History, MessageCircleHeart, Mic, NotebookPen, Palette, Phone, Plus, Square, Trash2, UserRound, X } from "lucide-react";
 import Markdown from "react-markdown";
 import type { ChatAction, ChatMeta, Conversation, Me, Message, SupportKind } from "../shared/types.ts";
 import type { Card, Today } from "../shared/life.ts";
@@ -10,8 +10,9 @@ import { shrink } from "./picture.ts";
 import { useVoice, voiceReady } from "./useVoice.ts";
 import { Logo, Orb, Page, useToast } from "./ui.tsx";
 import { sure } from "./Ask.tsx";
+import { Buddy, SittingBuddy } from "./Buddy.tsx";
 
-type Item = { key: string; role: "user" | "assistant"; content: string; meta: ChatMeta; /** Zdjęcie widoczne od razu po wysłaniu, zanim trafi na serwer. */ photo?: string };
+type Item = { key: string; /** Numer na serwerze, potrzebny do ulubionych. */ id?: string; role: "user" | "assistant"; content: string; meta: ChatMeta; /** Zdjęcie widoczne od razu po wysłaniu, zanim trafi na serwer. */ photo?: string };
 
 // Blokada PIN-em chowa całą aplikację, więc napisany tekst i otwarta rozmowa czekają tutaj.
 let kept: { draft: string; current: string | null } = { draft: "", current: null };
@@ -26,11 +27,20 @@ export function useChat(refreshMe: () => void) {
   const [draft, setDraft] = useState(kept.draft);
   const [photo, setPhoto] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
+  const [loved, setLoved] = useState<ReadonlySet<string>>(new Set());
   const abort = useRef<AbortController>(null);
   const opening = useRef(0);
 
   const reload = useCallback(() => api<Conversation[]>("GET", "/conversations").then(setConversations, (e) => toast(message(e))), [toast]);
   useEffect(() => { void reload(); return () => abort.current?.abort(); }, [reload]);
+
+  useEffect(() => { api<string[]>("GET", "/favorites/ids").then((l) => setLoved(new Set(l)), () => {}); }, []);
+  const mark = (id: string, on: boolean) => setLoved((s) => { const next = new Set(s); if (on) next.add(id); else next.delete(id); return next; });
+  const love = async (id: string) => {
+    const on = !loved.has(id);
+    mark(id, on);
+    try { await api(on ? "PUT" : "DELETE", `/favorites/${id}`); if (on) toast("Zapisane w Ulubionych."); } catch (e) { mark(id, !on); toast(message(e)); }
+  };
 
   useEffect(() => { kept = { draft, current }; }, [draft, current]);
   useEffect(() => { if (kept.current) void open(kept.current); }, []);
@@ -43,7 +53,7 @@ export function useChat(refreshMe: () => void) {
       const list = await api<Message[]>("GET", `/conversations/${id}`);
       if (ticket !== opening.current) return;
       setCurrent(id);
-      setItems(list.map((m) => ({ key: `m${m.id}`, role: m.role, content: m.content, meta: m.meta })));
+      setItems(list.map((m) => ({ key: `m${m.id}`, id: m.id, role: m.role, content: m.content, meta: m.meta })));
     } catch (e) { toast(message(e)); }
   };
   const remove = async (id: string) => {
@@ -76,6 +86,7 @@ export function useChat(refreshMe: () => void) {
         else if (e.type === "fix") update((i) => ({ ...i, content: e.data }));
         else if (e.type === "action") { got = changed = true; profile ||= e.data.kind === "profile" || e.data.kind === "look"; update((i) => ({ ...i, meta: { ...i.meta, actions: [...(i.meta.actions ?? []), e.data] } })); }
         else if (e.type === "support") { got = true; update((i) => ({ ...i, meta: { ...i.meta, support: e.data } })); }
+        else if (e.type === "done" && e.data) { const id = e.data; update((i) => ({ ...i, id })); }
         else if (e.type === "error") failure = e.data;
       });
     } catch (e) { if (!controller.signal.aborted) { failure = message(e); refused = e instanceof ApiError && e.status === 422; } }
@@ -94,7 +105,7 @@ export function useChat(refreshMe: () => void) {
     void reload();
   };
   const refresh = () => { setVersion((v) => v + 1); void reload(); };
-  return { refresh, conversations, current, items, streaming, draft, setDraft, photo, setPhoto, version, open, remove, send, stop: () => abort.current?.abort() };
+  return { refresh, loved, love, unlove: (id: string) => mark(id, false), conversations, current, items, streaming, draft, setDraft, photo, setPhoto, version, open, remove, send, stop: () => abort.current?.abort() };
 }
 type ChatState = ReturnType<typeof useChat>;
 
@@ -115,10 +126,12 @@ function Cards({ day, setDay, chat, ask }: { day: Day; setDay: (d: Day) => void;
       <AnimatePresence initial={false}>
         {day.cards.map((c) => (
           <motion.li key={c.id} layout data-kind={c.kind} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }}>
-            {c.kind === "ask" ? <MessageCircleHeart size={20} /> : c.kind === "plan" ? <CalendarCheck size={20} /> : c.kind === "date" ? <Gift size={20} /> : <HeartPulse size={20} />}
+            {c.kind === "ask" ? <MessageCircleHeart size={20} /> : c.kind === "plan" ? <CalendarCheck size={20} /> : c.kind === "date" ? <Gift size={20} /> : c.kind === "letter" ? <Mail size={20} /> : c.kind === "year" ? <Sparkles size={20} /> : <HeartPulse size={20} />}
             <p>{c.text}</p>
             {c.kind === "ask" && <button className="card-go" onClick={() => void answer(c)}>Opowiedz</button>}
             {c.kind === "date" && <button className="card-go" onClick={() => ask(c.draft)}>Pomóż mi</button>}
+            {c.kind === "letter" && <a className="card-go" href="#listy">Otwórz</a>}
+            {c.kind === "year" && <a className="card-go" href="#rok">Zobacz</a>}
             {c.kind === "period" && <a className="card-go" href="#zdrowie">Kalendarz</a>}
             {(c.kind === "ask" || c.kind === "plan") && <button className="icon" aria-label={`Usuń: ${c.text}`} onClick={() => void dismiss(c)}><X size={17} /></button>}
           </motion.li>
@@ -135,7 +148,8 @@ export function Chat({ me, chat, day, setDay, ask }: { me: Me; chat: ChatState; 
   const [drawer, setDrawer] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const pinned = useRef(true);
+  const pinned = useRef(true), [low, setLow] = useState(true);
+  const buddy = me.style.buddy, empty = chat.items.length === 0;
 
   useEffect(() => {
     const el = input.current!;
@@ -149,7 +163,7 @@ export function Chat({ me, chat, day, setDay, ask }: { me: Me; chat: ChatState; 
     watch.observe(el.firstElementChild!);
     return () => watch.disconnect();
   }, []);
-  useEffect(() => { pinned.current = true; }, [chat.current]);
+  useEffect(() => { pinned.current = true; setLow(true); }, [chat.current]);
 
   const starters = [
     "Chcę opowiedzieć, jak minął mi dzień",
@@ -167,7 +181,7 @@ export function Chat({ me, chat, day, setDay, ask }: { me: Me; chat: ChatState; 
           {chat.conversations.map((c) => (
             <motion.li key={c.id} layout="position" initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -14 }} data-active={c.id === chat.current}>
               <button onClick={() => { void chat.open(c.id); setDrawer(false); }}>{c.title}</button>
-              <button className="icon" aria-label={`Usuń rozmowę: ${c.title}`} onClick={async () => { if (await sure({ title: "Usunąć tę rozmowę?", what: c.title, text: "Zniknie na zawsze. Notatki w Informacjach zostaną.", yes: "Usuń" })) void chat.remove(c.id); }}><Trash2 size={16} /></button>
+              <button className="icon" aria-label={`Usuń rozmowę: ${c.title}`} onClick={async () => { if (await sure({ title: "Usunąć tę rozmowę?", what: c.title, text: "Zniknie na zawsze. Notatki w Informacjach i ulubione wiadomości zostaną.", yes: "Usuń" })) void chat.remove(c.id); }}><Trash2 size={16} /></button>
             </motion.li>
           ))}
         </AnimatePresence>
@@ -189,11 +203,11 @@ export function Chat({ me, chat, day, setDay, ask }: { me: Me; chat: ChatState; 
       </AnimatePresence>
       <section className="talk">
         <button className="icon history-open" aria-label="Pokaż rozmowy" onClick={() => setDrawer(true)}><History size={20} /></button>
-        <div className="scroller" ref={scroller} onScroll={(e) => { const el = e.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
-          <div className="thread">
-            {chat.items.length === 0 ? (
+        <div className="scroller" ref={scroller} onScroll={(e) => { const el = e.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; setLow(pinned.current); }}>
+          <div className="thread" data-buddy={buddy && !empty}>
+            {empty ? (
               <motion.div className="empty" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
-                <Logo size={104} />
+                {buddy ? <Buddy chat={chat} size={138} /> : <Logo size={104} />}
                 <h1>Cześć, {me.name}</h1>
                 <p>{me.minor ? "Fajnie, że jesteś. Możesz pisać o wszystkim, spokojnie i po swojemu." : "O czym dziś porozmawiamy?"}</p>
                 <Cards day={day} setDay={setDay} chat={chat} ask={ask} />
@@ -205,10 +219,11 @@ export function Chat({ me, chat, day, setDay, ask }: { me: Me; chat: ChatState; 
                   ))}
                 </div>
               </motion.div>
-            ) : chat.items.map((i, n) => <Bubble key={i.key} item={i} minor={me.minor} live={chat.streaming && n === chat.items.length - 1} />)}
+            ) : chat.items.map((i, n) => <Bubble key={i.key} item={i} minor={me.minor} live={chat.streaming && n === chat.items.length - 1} loved={!!i.id && chat.loved.has(i.id)} love={chat.love} />)}
           </div>
         </div>
         <form className="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <SittingBuddy chat={chat} show={buddy && !empty && low && !chat.photo} />
           <AnimatePresence>{chat.photo && <motion.div className="photo-next" initial={{ opacity: 0, scale: 0.8, height: 0 }} animate={{ opacity: 1, scale: 1, height: "auto" }} exit={{ opacity: 0, scale: 0.8, height: 0 }}><img src={chat.photo} alt="Zdjęcie do wysłania" /><button type="button" className="icon" aria-label="Usuń zdjęcie" onClick={() => chat.setPhoto(null)}><X size={16} /></button><small>Luna obejrzy zdjęcie, a po 30 dniach je usunie. Nie wysyłaj dokumentów ani zdjęć innych osób bez ich zgody.</small></motion.div>}</AnimatePresence>
           <div className="composer-box">
             <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
@@ -257,7 +272,20 @@ function useSmooth(target: string, live: boolean) {
   return part.split("**").length % 2 ? part : `${part}**`;
 }
 
-function Bubble({ item, live, minor }: { item: Item; live: boolean; minor: boolean }) {
+/** Serduszko i kopiowanie pod odpowiedzią. */
+function Tools({ item, loved, love }: { item: Item; loved: boolean; love: (id: string) => void }) {
+  const toast = useToast(), [copied, setCopied] = useState(false);
+  const copy = async () => { try { await navigator.clipboard.writeText(item.content.replaceAll("**", "")); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { toast("Przeglądarka nie pozwala kopiować. Zaznacz tekst i skopiuj go ręcznie."); } };
+  return (
+    <motion.div className="tools" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+      {item.id && <motion.button type="button" className="icon love" data-on={loved} aria-pressed={loved} aria-label={loved ? "Usuń z ulubionych" : "Dodaj do ulubionych"} title="Ulubione" whileTap={{ scale: 0.7 }} onClick={() => love(item.id!)}>
+        <motion.span key={String(loved)} initial={{ scale: loved ? 0.3 : 1 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 420, damping: 11 }}><Heart size={17} fill={loved ? "currentColor" : "none"} /></motion.span></motion.button>}
+      <button type="button" className="icon" aria-label={copied ? "Skopiowane" : "Kopiuj odpowiedź"} title="Kopiuj" onClick={() => void copy()}>{copied ? <Check size={17} /> : <Copy size={16} />}</button>
+    </motion.div>
+  );
+}
+
+function Bubble({ item, live, minor, loved, love }: { item: Item; live: boolean; minor: boolean; loved: boolean; love: (id: string) => void }) {
   const text = useSmooth(item.content, live);
   if (item.role === "user") return <motion.div className="bubble user" initial={{ opacity: 0, y: 18, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}>{(item.photo || item.meta.photo) && <Picture src={item.photo ?? `/api/photos/${item.meta.photo}`} />}{item.content}</motion.div>;
   return (
@@ -278,12 +306,13 @@ function Bubble({ item, live, minor }: { item: Item; live: boolean; minor: boole
             })}
           </div>
         )}
+        {!live && item.content && <Tools item={item} loved={loved} love={love} />}
       </div>
     </motion.div>
   );
 }
 
-function Support({ kind, minor }: { kind: SupportKind; minor: boolean }) {
+export function Support({ kind, minor }: { kind: SupportKind; minor: boolean }) {
   const lines: [string, string][] = [
     ...(minor ? [["116 111", "Telefon zaufania dla dzieci i młodzieży"], ["800 12 12 12", "Dziecięcy Telefon Zaufania Rzecznika Praw Dziecka"]] as [string, string][]
       : kind === "violence" ? [["800 120 002", "Niebieska Linia, pomoc przy przemocy"]] as [string, string][]

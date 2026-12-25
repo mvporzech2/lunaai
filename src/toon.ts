@@ -199,8 +199,8 @@ function weave() {
   knit = new CanvasTexture(c); knit.wrapS = knit.wrapT = RepeatWrapping; knit.repeat.set(26, 26);
   return knit;
 }
-type Pattern = "plain" | "shirt" | "hoodie" | "suit" | "jacket" | "jeans" | "shoes" | "skirt";
-const KIND: Record<Pattern, number> = { plain: 0, shirt: 1, hoodie: 2, suit: 3, jacket: 4, jeans: 5, shoes: 6, skirt: 7 };
+type Pattern = "plain" | "shirt" | "hoodie" | "suit" | "jacket" | "jeans" | "shoes" | "skirt" | "stripes" | "checks" | "sweater" | "stars" | "wave" | "varsity";
+const KIND: Record<Pattern, number> = { plain: 0, shirt: 1, hoodie: 2, suit: 3, jacket: 4, jeans: 5, shoes: 6, skirt: 7, stripes: 8, checks: 9, sweater: 10, stars: 11, wave: 12, varsity: 13 };
 function fabric(color: Color, pattern: Pattern, y: { waist: number; chest: number; neck: number; foot: number }, accent = new Color("#f4f4f6"), sheen = 0.5) {
   const m = new MeshPhysicalMaterial({ color, roughness: pattern === "shoes" ? 0.55 : pattern === "jacket" ? 0.6 : 0.88, sheen, sheenRoughness: 0.6, sheenColor: color.clone().lerp(new Color("#fff"), 0.4), side: DoubleSide, bumpMap: weave(), bumpScale: pattern === "shoes" ? 0.1 : 0.35 });
   m.onBeforeCompile = (s: WebGLProgramParametersWithUniforms) => {
@@ -241,6 +241,45 @@ function fabric(color: Color, pattern: Pattern, y: { waist: number; chest: numbe
       if ( kind == 6 ) {
         float sole = 1.0 - smoothstep( uY.w + 0.018, uY.w + 0.022, P.y );
         diffuseColor.rgb = mix( diffuseColor.rgb, uAccent, sole );
+      }
+      // Ubrania z Garderoby. „ramie” to rękaw: w pozie wyjściowej ręce są rozłożone na boki.
+      if ( kind >= 8 ) {
+        vec3 base = diffuseColor.rgb; float h = P.y - uY.x, lum = dot( base, vec3( 0.3, 0.6, 0.1 ) );
+        vec3 pale = lum > 0.55 ? base * vec3( 0.32, 0.38, 0.52 ) : mix( base, vec3( 1.0 ), 0.86 );
+        float ramie = smoothstep( 0.185, 0.195, abs( P.x ) ), along = mix( P.y, abs( P.x ), ramie );
+        if ( kind == 8 ) diffuseColor.rgb = mix( base, pale, smoothstep( 0.45, 0.55, abs( fract( along / 0.052 ) - 0.5 ) * 2.0 ) );
+        if ( kind == 9 ) {
+          float u = smoothstep( 0.46, 0.54, abs( fract( mix( P.x, P.y, ramie ) / 0.075 ) - 0.5 ) * 2.0 ), v = smoothstep( 0.46, 0.54, abs( fract( along / 0.075 ) - 0.5 ) * 2.0 );
+          diffuseColor.rgb = mix( base, pale, ( u + v ) * 0.36 );
+        }
+        if ( kind == 10 ) {
+          float a = atan( P.x, P.z ) * 0.17; float band = step( abs( h - 0.27 ), 0.07 ) * ( 1.0 - ramie );
+          vec2 q = vec2( abs( fract( a / 0.06 ) - 0.5 ) * 2.0, ( h - 0.27 ) / 0.045 );
+          float zig = 1.0 - smoothstep( 0.16, 0.24, abs( abs( q.y ) - q.x ) ), edge2 = step( 0.058, abs( h - 0.27 ) );
+          diffuseColor.rgb = mix( base, pale, band * max( zig, edge2 ) );
+          diffuseColor.rgb = mix( diffuseColor.rgb, pale, ramie * step( abs( abs( P.x ) - 0.36 ), 0.02 ) );
+          diffuseColor.rgb *= 0.94 + 0.06 * sin( P.y * 900.0 ) * sin( ( P.x + P.z ) * 700.0 );
+        }
+        if ( kind == 11 ) {
+          vec2 cell = vec2( P.x + step( 0.0, P.z ) * 0.31, P.y ) / 0.082; vec2 id = floor( cell ), f = fract( cell ) - 0.5;
+          float r1 = fract( sin( dot( id, vec2( 12.9, 78.2 ) ) ) * 43758.5 ); f += ( vec2( r1, fract( r1 * 7.0 ) ) - 0.5 ) * 0.4;
+          float an = atan( f.y, f.x ), rad = 0.11 + 0.055 * cos( an * 5.0 - 1.57 );
+          diffuseColor.rgb = mix( base, vec3( 1.0, 0.8, 0.36 ), ( 1.0 - smoothstep( rad, rad + 0.03, length( f ) ) ) * step( 0.35, r1 ) );
+        }
+        if ( kind == 12 ) {
+          float w = P.y + 0.014 * sin( mix( atan( P.x, P.z ) * 9.0, P.x * 60.0, ramie ) ); float k = ( w - uY.x ) / 0.1;
+          vec3 deep = mix( base, vec3( 0.04, 0.3, 0.36 ), 0.65 );
+          diffuseColor.rgb = k < 0.5 ? deep : k < 1.2 ? mix( base, deep, 0.5 ) : k < 1.45 ? pale : base;
+        }
+        if ( kind == 13 ) {
+          diffuseColor.rgb = mix( base, vec3( 0.95, 0.93, 0.88 ), ramie );
+          float hem = step( h, 0.0 ) * step( 0.35, abs( fract( h / 0.022 ) - 0.5 ) * 2.0 );
+          diffuseColor.rgb = mix( diffuseColor.rgb, pale, hem * ( 1.0 - ramie ) );
+          float line = ( 1.0 - smoothstep( 0.003, 0.0045, abs( P.x ) ) ) * front; diffuseColor.rgb *= 1.0 - 0.4 * line;
+          float snap = ( 1.0 - smoothstep( 0.006, 0.0075, length( vec2( P.x - 0.013, mod( h, 0.08 ) - 0.04 ) ) ) ) * front * step( 0.0, h );
+          diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.97 ), snap );
+        }
+        diffuseColor.rgb *= 1.0 - vEdge * 0.12;
       }
       if ( kind == 7 ) diffuseColor.rgb *= 0.92 + 0.08 * cos( atan( P.x, P.z + 0.04 ) * 26.0 );
     `);
@@ -416,8 +455,12 @@ export class Human {
     const legs = (i: number, m = 0) => { const n = A.name(i), y = pos.getY(i); return (n === "calf" && A.t[i] < 0.9 - m / 0.45) || ((n === "thigh" || n === "pelvis" || n === "spine_01") && y < ys.waist + 0.03 - m); };
     const feet = (i: number, m = 0) => { const n = A.name(i); return n === "foot" || n === "ball" || (n === "calf" && A.t[i] > 0.86 + m / 0.45); };
     const outfit = look.outfit, cloth = new Color(option("outfitColor", look.outfitColor).hex!), skirt = outfit === "dress";
-    const top = outfit === "tshirt" ? { len: 0.55, thick: 0.009, pattern: "plain" as Pattern } : outfit === "shirt" || outfit === "dress" ? { len: 1.93, thick: 0.008, pattern: "shirt" as Pattern }
-      : outfit === "hoodie" ? { len: 1.92, thick: 0.016, pattern: "hoodie" as Pattern } : outfit === "jacket" ? { len: 1.93, thick: 0.02, pattern: "jacket" as Pattern } : { len: 1.93, thick: 0.017, pattern: "suit" as Pattern };
+    const EXTRA: Partial<Record<typeof outfit, { len: number; thick: number; pattern: Pattern }>> = {
+      stripes: { len: 0.55, thick: 0.009, pattern: "stripes" }, checks: { len: 1.93, thick: 0.009, pattern: "checks" }, sweater: { len: 1.92, thick: 0.018, pattern: "sweater" },
+      stars: { len: 1.92, thick: 0.016, pattern: "stars" }, wave: { len: 1.92, thick: 0.016, pattern: "wave" }, varsity: { len: 1.93, thick: 0.02, pattern: "varsity" },
+    };
+    const top = EXTRA[outfit] ?? (outfit === "tshirt" ? { len: 0.55, thick: 0.009, pattern: "plain" as Pattern } : outfit === "shirt" || outfit === "dress" ? { len: 1.93, thick: 0.008, pattern: "shirt" as Pattern }
+      : outfit === "hoodie" ? { len: 1.92, thick: 0.016, pattern: "hoodie" as Pattern } : outfit === "jacket" ? { len: 1.93, thick: 0.02, pattern: "jacket" as Pattern } : { len: 1.93, thick: 0.017, pattern: "suit" as Pattern });
     const arms = sleeve(top.len), upper = (i: number, m = 0) => torso(i, m) || arms(i, m);
     const covered: ((i: number, m: number) => boolean)[] = [upper, feet], hiddenAt = (v: number) => covered.some((f) => f(v, 0.03));
     const skinned = (geo: BufferGeometry, mat: Material, order = 0) => {

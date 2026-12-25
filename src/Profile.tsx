@@ -7,7 +7,10 @@ import { Choice, Modal, Page, useToast } from "./ui.tsx";
 import { forgetDraft } from "./Chat.tsx";
 import { forgetFaces } from "./faceStore.ts";
 import { forgetNotes } from "./notes.ts";
+import { forgetLetter } from "./Letters.tsx";
+import { forgetInvite } from "./Team.tsx";
 import { LockSettings } from "./Lock.tsx";
+import { StyleSettings } from "./Style.tsx";
 import { savedTheme, setTheme, type Theme } from "./theme.ts";
 import { isPushOn, needsInstall, pushOff, pushOn, pushReady } from "./push.ts";
 
@@ -69,7 +72,7 @@ export function ProfilePage({ me, setMe, logOut }: { me: Me; setMe: (m: Me | nul
     catch (e) { toast(message(e)); }
   };
   const remove = async () => {
-    try { await pushOff(); await api("DELETE", "/account"); void forgetFaces().catch(() => {}); forgetDraft(); forgetNotes(); location.hash = ""; setMe(null); } catch (e) { toast(message(e)); }
+    try { await pushOff(); await api("DELETE", "/account"); void forgetFaces().catch(() => {}); forgetDraft(); forgetLetter(); forgetInvite(); forgetNotes(); location.hash = ""; setMe(null); } catch (e) { toast(message(e)); }
   };
   return (
     <Page>
@@ -85,6 +88,7 @@ export function ProfilePage({ me, setMe, logOut }: { me: Me; setMe: (m: Me | nul
           options={(Object.entries(RELATIONSHIPS) as [Relationship, string][]).filter(([k]) => !me.minor || k === me.relationship || (k !== "married" && k !== "engaged"))} /></div>
         <motion.button className="primary" whileTap={{ scale: 0.97 }} disabled={!dirty}>Zapisz zmiany</motion.button>
       </form>
+      <StyleSettings me={me} setMe={setMe} />
       <Appearance />
       <Notifications me={me} setMe={setMe} />
       <LockSettings me={me} setMe={setMe} />
@@ -95,7 +99,7 @@ export function ProfilePage({ me, setMe, logOut }: { me: Me; setMe: (m: Me | nul
       </div>
       {deleting && (
         <Modal title="Usunąć konto?" onClose={() => setDeleting(false)}>
-          <p>Znikną rozmowy, notatki, dziennik i kalendarz. Tego nie da się cofnąć.</p>
+          <p>Znikną rozmowy, notatki, dziennik, listy i kalendarz. Tego nie da się cofnąć.</p>
           <div className="modal-actions"><button className="secondary" onClick={() => setDeleting(false)}>Zostaw konto</button><button className="primary coral" onClick={() => void remove()}>Usuń konto</button></div>
         </Modal>
       )}

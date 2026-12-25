@@ -42,7 +42,7 @@ export function InfoPage({ me, setMe, version, mood, ask }: { me: Me; setMe: (m:
       <aside className="look">
         <Avatar look={me.look} gender={me.gender} height={me.height ?? 168} age={me.age ?? 25} mood={mood} model={face} />
         <AnimatePresence initial={false}>
-          {styling && <motion.div className="look-panel" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}><LookEditor look={me.look} gender={me.gender} onChange={(c) => void restyle(c)} /></motion.div>}
+          {styling && <motion.div className="look-panel" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}><LookEditor wardrobe look={me.look} gender={me.gender} onChange={(c) => void restyle(c)} /></motion.div>}
         </AnimatePresence>
         <p className="muted">Napisz Lunie, jak wyglądasz, np. „mam czarne włosy”, a postać się zmieni.</p>
         <div className="set-actions">

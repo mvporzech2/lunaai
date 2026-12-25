@@ -32,7 +32,7 @@ export const api = async <T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
 export type ChatEvent =
   | { type: "start"; data: { conversationId: string; photo?: string } } | { type: "text" | "fix"; data: string } | { type: "action"; data: ChatAction }
-  | { type: "support"; data: SupportKind } | { type: "done"; data: null } | { type: "error"; data: string };
+  | { type: "support"; data: SupportKind } | { type: "done"; /** Numer zapisanej odpowiedzi. */ data: string | null } | { type: "error"; data: string };
 
 export async function streamChat(conversationId: string | null, text: string, photo: string | null, signal: AbortSignal, on: (e: ChatEvent) => void) {
   const res = await request("POST", "/chat", { conversationId, text, ...(photo && { photo }) }, signal);

@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, BellRing, BookOpen, CalendarCheck, Check, ChevronRight, Droplet, Droplets, Layers, Lock, Play, RotateCcw, Sparkles, Star, Trash2, Waves } from "lucide-react";
+import { ArrowLeft, BellRing, BookOpen, CalendarCheck, Check, ChevronRight, Droplet, Droplets, Layers, Lock, Play, RotateCcw, Sparkles, Star, Trash2, UserPlus, Waves } from "lucide-react";
 import type { Me } from "../shared/types.ts";
 import { gentleStreak, KEEP_DAYS, LEVELS, type Card, type Course, type CourseInfo, type Exercise, type LearnHome, type Level } from "../shared/learn.ts";
 import { LANGUAGES, languageCards, languageLesson, UNITS, type Lang } from "../shared/languages.ts";
 import { api, message, today } from "./api.ts";
 import { isPushOn, needsInstall, pushOn, pushReady } from "./push.ts";
 import { LessonPlayer } from "./Lesson.tsx";
-import { Bubbles, Sea } from "./Scene.tsx";
+import { Bubbles, Sea, SeasonFx } from "./Scene.tsx";
 import { addDays } from "../shared/cycle.ts";
 import { BackToMore } from "./More.tsx";
 import { Pluska, PluskaSays } from "./Pluska.tsx";
 import { Choice, Modal, Page, useToast } from "./ui.tsx";
 import { sure } from "./Ask.tsx";
+import { forgetInvite, InviteBox, invited, JoinBox, TeamCard } from "./Team.tsx";
+import type { Team } from "../shared/team.ts";
+import { seasonOf } from "../shared/wardrobe.ts";
 
 const COLORS = ["#12778a", "#c4453a", "#6a4fc0", "#a86400"];
 const SIDE = [0, 52, 80, 52, 0, -52, -80, -52], STEP = 176;
@@ -35,19 +38,24 @@ function openLanguage(lang: Lang): Open {
 export function LearnPage({ me }: { me: Me }) {
   const toast = useToast();
   const [home, setHome] = useState<LearnHome>(), [open, setOpen] = useState<Open | null>(null), [form, setForm] = useState<{ topic?: string; exam?: string } | null>(null);
-  const load = useCallback(() => api<LearnHome>("GET", "/learn").then(setHome, (e) => toast(message(e))), [toast]);
+  const [teams, setTeams] = useState<Team[]>([]), [joining, setJoining] = useState(invited);
+  const loadTeams = useCallback(() => api<Team[]>("GET", "/teams").then(setTeams, () => {}), []);
+  const load = useCallback(() => { void loadTeams(); return api<LearnHome>("GET", "/learn").then(setHome, (e) => toast(message(e))); }, [toast, loadTeams]);
+  // Link może trafić do karty, w której Nauka jest już otwarta.
+  useEffect(() => { const see = () => { const c = invited(); if (c) { setOpen(null); setJoining(c); } }; addEventListener("hashchange", see); return () => removeEventListener("hashchange", see); }, []);
   useEffect(() => { void load(); }, [load]);
   // Kurs powstaje na serwerze. Tu tylko zaglądamy, jak idzie.
   const building = home?.courses.some((c) => c.status === "building");
   useEffect(() => { if (!building) return; const t = setInterval(() => void load(), 5000); return () => clearInterval(t); }, [building, load]);
 
-  const enter = async (c: CourseInfo) => {
+  const enter = async (c: Pick<CourseInfo, "id">) => {
     try { const full = await api<Course>("GET", `/learn/${c.id}`); setOpen({ id: full.id, title: full.title, units: full.units, exam: full.exam, items: (id) => full.units.flatMap((u) => u.lessons).find((l) => l.id === id)?.items ?? [] }); }
     catch (e) { toast(message(e)); void load(); }
   };
   const again = async (c: CourseInfo) => { try { await api("POST", `/learn/${c.id}/retry`); } catch (e) { toast(message(e)); } void load(); };
   const remove = async (c: CourseInfo) => { if (c.status !== "failed" && !(await sure({ title: "Usunąć ten kurs?", what: c.title, text: "Postęp w tym kursie też zniknie.", yes: "Usuń" }))) return; try { await api("DELETE", `/learn/${c.id}`); } catch (e) { toast(message(e)); } void load(); };
-  if (open) return <Path key={open.id} open={open} stars={home?.stars[open.id] ?? {}} onBack={() => setOpen(null)} onChange={load} />;
+  const enterTeam = (t: Team) => { if (Object.hasOwn(LANGUAGES, t.course)) setOpen(openLanguage(t.course as Lang)); else void enter({ id: t.course }); };
+  if (open) return <Path key={open.id} open={open} team={teams.find((t) => t.course === open.id)} onTeams={setTeams} stars={home?.stars[open.id] ?? {}} onBack={() => setOpen(null)} onChange={load} />;
 
   const streak = gentleStreak(home?.stats.days ?? [], today()), now = home?.stats.days.includes(today());
   const total = UNITS.reduce((n, u) => n + u.lessons.length, 0);
@@ -60,6 +68,7 @@ export function LearnPage({ me }: { me: Me }) {
     <Page className="learn">
       <BackToMore />
       <section className="lagoon">
+        <SeasonFx season={seasonOf(today())} count={10} />
         <div className="stars-fx" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ left: `${(i * 61 + 5) % 98}%`, top: `${(i * 37) % 92}%`, scale: `${0.6 + (i % 3) * 0.4}`, animationDelay: `${-i * 0.7}s` }} />)}</div>
         <Bubbles /><Sea />
         <header className="lagoon-top">
@@ -81,6 +90,8 @@ export function LearnPage({ me }: { me: Me }) {
           <Dial part={resume.done / total}>{resume.lang.toUpperCase()}</Dial><span><small>{LANGUAGES[resume.lang].name}, następna lekcja</small><b>{resume.next}</b></span><em><Play size={22} fill="currentColor" /></em>
         </motion.button>
       )}
+
+      {!!teams.length && <section><h2>Ze znajomymi</h2><div className="teams">{teams.map((t) => <TeamCard key={t.code} team={t} onTeams={setTeams} onEnter={() => enterTeam(t)} />)}</div></section>}
 
       {home?.exams.filter((x) => !home.courses.some((c) => c.exam === x.date)).map((x) => (
         <button key={x.title + x.date} className="exam-card" onClick={() => setForm({ topic: x.title, exam: x.date })}><CalendarCheck size={22} /><span><b>{x.title}</b> {pretty(x.date)}. Ułożyć plan nauki?</span><ChevronRight size={18} /></button>
@@ -112,6 +123,7 @@ export function LearnPage({ me }: { me: Me }) {
 
       <button className="else" onClick={() => setForm({})}><Bubbles count={7} /><Sparkles size={30} /><span><b>Naucz się czegoś innego</b><small>Historia, gitara, biologia na jutro. Luna ułoży kurs na dowolny temat.</small></span></button>
       <AnimatePresence>{form && <NewCourse me={me} start={form} ready={home?.ready ?? true} onClose={() => setForm(null)} onMade={() => { setForm(null); void load(); }} />}</AnimatePresence>
+      {joining && <JoinBox code={joining} onClose={() => { forgetInvite(); setJoining(null); }} onJoined={(t, code) => { forgetInvite(); setJoining(null); setTeams(t); void load(); toast("Jesteś w drużynie. Powodzenia!"); const mine = t.find((x) => x.code === code); if (mine) enterTeam(mine); }} />}
     </Page>
   );
 }
@@ -165,8 +177,8 @@ function NewCourse({ me, start, ready, onClose, onMade }: { me: Me; start: { top
   );
 }
 
-function Path({ open, stars: saved, onBack, onChange }: { open: Open; stars: Record<string, number>; onBack: () => void; onChange: () => Promise<void> }) {
-  const toast = useToast();
+function Path({ open, stars: saved, onBack, onChange, team, onTeams }: { open: Open; team?: Team; onTeams: (t: Team[]) => void; stars: Record<string, number>; onBack: () => void; onChange: () => Promise<void> }) {
+  const toast = useToast(), [inviting, setInviting] = useState(false);
   const [stars, setStars] = useState(saved), [lesson, setLesson] = useState<{ id: string; title: string; items: Exercise[] } | null>(null), [cards, setCards] = useState<PathUnit | null>(null), [read, setRead] = useState<PathUnit | null>(null);
   const all = open.units.flatMap((u) => u.lessons), next = all.findIndex((l) => !stars[l.id]);
   const finish = async (right: number, total: number) => {
@@ -181,7 +193,8 @@ function Path({ open, stars: saved, onBack, onChange }: { open: Open; stars: Rec
   let step = -1;
   return (
     <Page className="learn path-page">
-      <header className="path-top"><button className="icon" aria-label="Wróć do Nauki" onClick={onBack}><ArrowLeft size={22} /></button><h1>{open.title}</h1><span className="muted">{Object.keys(stars).length} z {all.length}</span></header>
+      <header className="path-top"><button className="icon" aria-label="Wróć do Nauki" onClick={onBack}><ArrowLeft size={22} /></button><h1>{open.title}</h1><span className="muted">{Object.keys(stars).length} z {all.length}</span><button className="secondary invite" onClick={() => setInviting(true)}><UserPlus size={17} /> Zaproś</button></header>
+      {inviting && <InviteBox course={open.id} title={open.title} team={team} onTeams={onTeams} onClose={() => setInviting(false)} />}
       {next < 0 && <PluskaSays mood="proud">{open.exam ? "Cały materiał za Tobą. Powodzenia na sprawdzianie!" : "Cały kurs za Tobą! Możesz wracać do lekcji po trzy gwiazdki."}</PluskaSays>}
       {open.units.map((u, n) => {
         const from = open.units.slice(0, n).reduce((k, x) => k + x.lessons.length, 0), xs = u.lessons.map((_, k) => SIDE[(from + k) % SIDE.length]);

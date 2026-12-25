@@ -15,6 +15,10 @@ import { lockRoutes, pinResetRoutes } from "./lock.ts";
 import { cronRoute, pushRoutes } from "./push.ts";
 import { makeWeek, MIN_MESSAGES } from "./weekly.ts";
 import { exportLearn, learnRoutes, learnTick } from "./learn.ts";
+import { exportKeep, keepRoutes, lockedOutfit } from "./keep.ts";
+import { exportTeams, teamRoutes } from "./teams.ts";
+import { openYear, yearRoutes } from "./year.ts";
+import { outfitNeed } from "../shared/wardrobe.ts";
 import { checkPhoto, dropPhoto, extraRoutes, listGoals, PHOTO, photoUrls, savePhoto } from "./extras.ts";
 
 const LIMIT = Number(process.env.DAILY_MESSAGE_LIMIT || 200);
@@ -65,7 +69,7 @@ const profileFields = {
 };
 const Onboarding = z.object({
   ...profileFields, age: z.number("Podaj wiek.").int().min(0).max(120, "Sprawdź wiek."),
-  consent: z.literal(true, "Zgoda jest potrzebna, żeby prowadzić notatki."), parentConsent: z.boolean(), healthTab: z.boolean(), look: z.unknown().transform(cleanLook),
+  consent: z.literal(true, "Zgoda jest potrzebna, żeby prowadzić notatki."), parentConsent: z.boolean(), healthTab: z.boolean(), look: z.unknown().transform(cleanLook).transform(({ outfit, ...l }) => (outfit && !outfitNeed(outfit) ? { ...l, outfit } : l)),
 });
 const ProfilePatch = z.object({ ...profileFields, healthTab: z.boolean() }).partial();
 const firstIssue = (e: z.ZodError) => e.issues[0]?.message ?? "Sprawdź dane.";
@@ -98,18 +102,20 @@ api.patch("/me", async (req, res) => {
   res.json(db.toMe(await db.getUser(req.user._id)));
 });
 api.patch("/look", async (req, res) => {
-  await db.updateLook(req.user._id, cleanLook(req.body));
+  const look = cleanLook(req.body);
+  if (await lockedOutfit(req.user._id, look, localToday(req))) return bad(res, "To ubranie czeka jeszcze na odblokowanie w Garderobie.", 403);
+  await db.updateLook(req.user._id, look);
   res.json(db.toMe(await db.getUser(req.user._id)));
 });
 api.get("/export", async (req, res) => {
   const id = req.user._id;
-  const [informacje, okresy, dziennik, conversations, nastroj, wazneDaty, plany, tygodnie, cele, nauka] = await Promise.all([db.getSummary(id), db.listPeriods(id), db.listLogs(id), db.listConversations(id), life.listMoods(id), life.listDates(id), life.listFollowUps(id), life.listWeeks(id), listGoals(id), exportLearn(id)]);
+  const [informacje, okresy, dziennik, conversations, nastroj, wazneDaty, plany, tygodnie, cele, nauka, zapisane, druzyny] = await Promise.all([db.getSummary(id), db.listPeriods(id), db.listLogs(id), db.listConversations(id), life.listMoods(id), life.listDates(id), life.listFollowUps(id), life.listWeeks(id), listGoals(id), exportLearn(id), exportKeep(id), exportTeams(id)]);
   const rozmowy = await Promise.all(conversations.map(async (c) => ({ ...c, wiadomosci: await db.listMessages(id, c.id) })));
-  res.attachment("luna-moje-dane.json").json({ profil: db.toMe(req.user), informacje, wazneDaty, plany, nastroj, tygodnie, cele, nauka, okresy, dziennik, rozmowy });
+  res.attachment("luna-moje-dane.json").json({ profil: db.toMe(req.user), informacje, wazneDaty, plany, nastroj, tygodnie, cele, nauka, ...zapisane, druzyny, okresy, dziennik, rozmowy });
 });
 
 // ---------- dzień, nastrój, daty, tydzień ----------
-api.get("/today", async (req, res) => { res.json(await life.getToday(req.user, localToday(req))); });
+api.get("/today", async (req, res) => { const day = localToday(req); res.json({ ...await life.getToday(req.user, day), year: openYear(day) }); });
 api.post("/follow-ups/:id/open", async (req, res) => {
   const f = await life.takeFollowUp(req.user._id, req.params.id);
   if (!f) return bad(res, "Ta sprawa jest już zamknięta.", 404);
@@ -162,7 +168,10 @@ api.post("/weekly", async (req, res) => {
 });
 pushRoutes(api);
 learnRoutes(api, localToday);
+teamRoutes(api);
 extraRoutes(api, localToday, LIMIT);
+keepRoutes(api, localToday);
+yearRoutes(api, localToday);
 
 // ---------- rozmowy ----------
 api.get("/conversations", async (req, res) => { res.json(await db.listConversations(req.user._id)); });
@@ -222,9 +231,10 @@ api.post("/chat", async (req, res) => {
     }, abort.signal, zoneOf(req), { photos, hint });
     if (crisis) meta.support ??= "crisis";
     if (!await alive()) return;
-    if (answer || meta.actions?.length || meta.support) await db.addMessage(user._id, conv, "assistant", answer || "Gotowe.", meta);
+    let saved: string | null = null;
+    if (answer || meta.actions?.length || meta.support) saved = await db.addMessage(user._id, conv, "assistant", answer || "Gotowe.", meta);
     else await undo();
-    send("done", null);
+    send("done", saved);
   } catch (e) {
     if (!(e instanceof ChatFailure)) console.error(e);
     await undo().catch(console.error);

@@ -12,6 +12,7 @@ import { CATEGORIES, GENDERS, RELATIONSHIPS, type ChatAction, type ChatMeta, typ
 import { addDays, diffDays, isDate } from "../shared/cycle.ts";
 import { cleanTags, LOG_GROUPS, type LogGroup } from "../shared/log.ts";
 import { cleanLook, LOOK, LOOK_KEYS, lookLabel } from "../shared/look.ts";
+import { outfitNeed } from "../shared/wardrobe.ts";
 import { DATE_KINDS, dateTitle, daysIn } from "../shared/life.ts";
 import { AI_MODEL, AI_URL } from "./config.ts";
 
@@ -36,6 +37,8 @@ function tool<S extends z.ZodType>(t: { name: string; description: string; input
   };
 }
 const keys = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
+/** Ubrań z Garderoby Luna nie proponuje, bo ktoś mógł ich jeszcze nie odblokować. */
+const worn = (k: (typeof LOOK_KEYS)[number]) => (keys(LOOK[k].options) as string[]).filter((o) => k !== "outfit" || !outfitNeed(o)) as [string, ...string[]];
 const short = (max: number) => z.string().trim().min(1).max(max);
 
 export async function buildTools(uid: string, today: string, emit: Pick<ChatEvents, "action" | "support">): Promise<Tool[]> {
@@ -103,8 +106,8 @@ export async function buildTools(uid: string, today: string, emit: Pick<ChatEven
     tool({
       name: "update_appearance",
       description: "Zmienia wygląd postaci 3D użytkownika w zakładce Informacje. Podaj tylko cechy, które użytkownik właśnie opisał.",
-      inputSchema: z.object({ whose, ...Object.fromEntries(LOOK_KEYS.map((k) => [k, z.enum(keys(LOOK[k].options)).optional()
-        .describe(`${LOOK[k].label}: ${keys(LOOK[k].options).map((o) => `${o} = ${lookLabel(k, o)}`).join(", ")}`)])) }),
+      inputSchema: z.object({ whose, ...Object.fromEntries(LOOK_KEYS.map((k) => [k, z.enum(worn(k)).optional()
+        .describe(`${LOOK[k].label}: ${worn(k).map((o) => `${o} = ${lookLabel(k, o)}`).join(", ")}`)])) }),
       run: async (i) => {
         if (i.whose !== "user") return NOT_USER;
         const look = cleanLook(i);

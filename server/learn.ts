@@ -5,7 +5,7 @@ import { ObjectId } from "mongodb";
 import type { Request, Response, Router } from "express";
 import { waitUntil } from "@vercel/functions";
 import { z } from "zod";
-import { collection, getUser, isMinor } from "./db.ts";
+import { collection, getUser, isMinor, type User } from "./db.ts";
 import { APP_URL } from "./config.ts";
 import { Broken, Busy, learn, learnReady } from "./groq.ts";
 import { listFollowUps } from "./life.ts";
@@ -21,7 +21,7 @@ type Doc = {
   created_at: Date; expires_at: Date; next_at: Date; lease_until: Date;
 };
 type Progress = { _id: string; user_id: string; course: string; stars: Record<string, number>; expires_at?: Date };
-type StatsDoc = { _id: string; user_id: string } & LearnStats;
+type StatsDoc = { _id: string; user_id: string; /** Lekcje i krople w danym roku, do „Roku z Luną”. */ years?: Record<string, { lessons: number; xp: number }> } & LearnStats;
 type LogDoc = { _id: string; user_id: string; at: Date; expires_at: Date };
 const courses = () => collection<Doc>("courses"), progress = () => collection<Progress>("learn_progress"), stats = () => collection<StatsDoc>("learn_stats"), log = () => collection<LogDoc>("course_log");
 
@@ -185,6 +185,15 @@ export async function exportLearn(uid: string) {
   return { statystyki: s, postepy: p.map((x) => ({ kurs: x.course, gwiazdki: x.stars })), kursy: list.map((c) => ({ temat: c.topic, notatki: c.notes, sprawdzian: c.exam, dzialy: c.units })) };
 }
 
+// ---------- kursy ze znajomymi (teams.ts) ----------
+export const sharable = (uid: string, id: string) => courses().findOne({ _id: id, status: "ready", ...mine(uid) });
+/** Dodaje gotowy kurs od znajomego. Nie kosztuje pracy modelu, więc nie liczy się do dziennego limitu. */
+export async function addCopy(u: User, title: string, units: Unit[], expires: Date) {
+  const _id = new ObjectId().toHexString(), now = new Date();
+  await courses().insertOne({ _id, user_id: u._id, topic: title, title, level: "start", notes: "", exam: null, today: now.toISOString().slice(0, 10), minor: isMinor(u), status: "ready", plan: [], units: units.map(({ day: _day, ...x }) => x), step: STEPS, fails: 0, created_at: now, expires_at: expires, next_at: now, lease_until: new Date(0) });
+  return _id;
+}
+
 /** Publiczne, bo woła je sam serwer. Tylko dokańcza rozpoczęte kursy, więc nadmiarowe wywołania nic nie robią. */
 export function learnTick(r: Router) { r.get("/learn-tick", (_req, res) => { background(resume()); res.json({ ok: true }); }); }
 
@@ -239,6 +248,7 @@ export function learnRoutes(r: Router, today: (req: Request) => string) {
   r.delete("/learn/:id", async (req, res) => {
     await courses().deleteOne({ _id: req.params.id, user_id: req.user._id });
     await progress().deleteOne({ _id: `${req.user._id}:${req.params.id}` });
+    await collection("team_members").deleteOne({ user_id: req.user._id, course: req.params.id });
     res.json({ ok: true });
   });
   r.post("/learn/:id/done", async (req, res) => {
@@ -249,7 +259,8 @@ export function learnRoutes(r: Router, today: (req: Request) => string) {
     if (!has(Object.hasOwn(LANGUAGES, id) ? UNITS : c?.units ?? [])) return bad(res, "Nie ma takiej lekcji.", 404);
     const got = starsFor(right, total), xp = 5 + right * 2, day = today(req);
     await progress().updateOne({ _id: `${uid}:${id}` }, { $max: { [`stars.${lesson}`]: got }, $setOnInsert: { user_id: uid, course: id, ...(c && { expires_at: c.expires_at }) } }, { upsert: true });
-    await stats().updateOne({ _id: uid }, { $inc: { xp }, $addToSet: { days: day }, $setOnInsert: { user_id: uid } }, { upsert: true });
+    await stats().updateOne({ _id: uid }, { $inc: { xp, [`years.${day.slice(0, 4)}.lessons`]: 1, [`years.${day.slice(0, 4)}.xp`]: xp }, $addToSet: { days: day }, $setOnInsert: { user_id: uid } }, { upsert: true });
+    await collection<{ user_id: string; course: string; xp: number; done: string[] }>("team_members").updateOne({ user_id: uid, course: id }, { $inc: { xp }, $addToSet: { done: lesson } });
     await stats().updateOne({ _id: uid }, { $pull: { days: { $lt: addDays(day, -120) } } });
     res.json({ stars: got, xp, stats: await getStats(uid) });
   });

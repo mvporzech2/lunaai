@@ -29,7 +29,9 @@ export const LOOK = define({
   glasses: { label: "Okulary", options: { none: { label: "bez okularów" }, round: { label: "okrągłe" }, square: { label: "prostokątne" } } },
   freckles: { label: "Piegi", options: { no: { label: "bez piegów" }, yes: { label: "piegi" } } },
   facialHair: { label: "Zarost", options: { none: { label: "bez zarostu" }, mustache: { label: "wąsy" }, beard: { label: "broda" } } },
-  outfit: { label: "Ubranie", options: { tshirt: { label: "koszulka" }, hoodie: { label: "bluza" }, shirt: { label: "koszula" }, dress: { label: "spódnica i koszula" }, jacket: { label: "kurtka" }, suit: { label: "garnitur" } } },
+  outfit: { label: "Ubranie", options: { tshirt: { label: "koszulka" }, hoodie: { label: "bluza" }, shirt: { label: "koszula" }, dress: { label: "spódnica i koszula" }, jacket: { label: "kurtka" }, suit: { label: "garnitur" },
+    // Te ubrania odblokowuje Garderoba (wardrobe.ts).
+    stripes: { label: "koszulka w paski" }, checks: { label: "koszula w kratę" }, sweater: { label: "zimowy sweter" }, stars: { label: "bluza w gwiazdy" }, wave: { label: "bluza w fale" }, varsity: { label: "kurtka baseballowa" } } },
   outfitColor: { label: "Kolor ubrania", options: {
     white: { label: "biały", hex: "#f6f7fb" }, black: { label: "czarny", hex: "#2a2d3a" }, gray: { label: "szary", hex: "#9aa3b5" }, navy: { label: "granatowy", hex: "#2f4379" },
     blue: { label: "niebieski", hex: "#5b9be8" }, teal: { label: "morski", hex: "#2f9fae" }, green: { label: "zielony", hex: "#63ad7a" }, yellow: { label: "żółty", hex: "#ffc65c" },

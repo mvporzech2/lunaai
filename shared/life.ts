@@ -21,8 +21,12 @@ export type Card =
   | { kind: "ask"; id: string; title: string; text: string }
   | { kind: "plan"; id: string; text: string }
   | { kind: "date"; id: string; text: string; draft: string }
-  | { kind: "period"; id: string; text: string };
-export type Today = { mood: Mood | null; cards: Card[] };
+  | { kind: "period"; id: string; text: string }
+  /** day: kiedy karta pojawia się pierwszy raz. Powiadomienie wysyłamy tylko tego dnia. */
+  | { kind: "letter"; id: string; text: string; day: string }
+  | { kind: "year"; id: string; text: string; day: string };
+/** year: rok, którego podsumowanie można dziś obejrzeć. */
+export type Today = { mood: Mood | null; cards: Card[]; year?: number | null };
 
 export type Week = { week: string; headline: string; happened: string[]; wins: string[]; remember: string[]; mood: number | null };
 export type Weekly = { weeks: Week[]; current: string; messages: number };
@@ -52,8 +56,10 @@ export function moodEffects(moods: Mood[]): FactorEffect[] {
 export const moodAverage = (moods: Mood[]) => (moods.length ? moods.reduce((a, m) => a + m.score, 0) / moods.length : null);
 
 /** Co Luna ma dziś do powiedzenia. Z tej samej listy powstają karty w rozmowie i powiadomienia. */
-export function todayCards(p: { today: string; followUps: FollowUp[]; dates: ImportantDate[]; periodIn: number | null }): Card[] {
+export function todayCards(p: { today: string; followUps: FollowUp[]; dates: ImportantDate[]; periodIn: number | null; letters?: { id: string; written: string; openOn: string }[]; year?: number | null }): Card[] {
   const { today } = p, cards: Card[] = [];
+  if (p.year && today.slice(5) >= "12-20" && today.slice(5) <= "12-26") cards.push({ kind: "year", id: "year", text: `Twój rok ${p.year} z Luną jest gotowy`, day: `${today.slice(0, 4)}-12-20` });
+  for (const l of p.letters ?? []) cards.push({ kind: "letter", id: l.id, text: `Czeka na Ciebie list z ${new Intl.DateTimeFormat("pl", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(l.written))}`, day: l.openOn });
   for (const f of p.followUps) {
     const since = diffDays(today, f.date);
     if (f.kind === "plan" && (since === 0 || since === -1)) cards.push({ kind: "plan", id: f.id, text: `${since ? "Jutro" : "Dzisiaj"}: ${f.title}. Trzymam kciuki!` });

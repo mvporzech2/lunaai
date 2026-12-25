@@ -1,6 +1,6 @@
 # Luna
 
-Czat z AI, który sam prowadzi notatki o Twoim życiu. Na pasku: Rozmowa (także ze zdjęciem i dyktowaniem), Inne i Profil. W „Inne” są kafelki: Nauka (języki i kursy na dowolny temat), Cele, Zdrowie, Spokój (oddech i pięć zmysłów), Dziennik, Wspomnienia (wyszukiwarka i oś czasu), „Pomóż mi napisać” i Informacje.
+Czat z AI, który sam prowadzi notatki o Twoim życiu. Na pasku: Rozmowa (także ze zdjęciem i dyktowaniem), Inne i Profil. W „Inne” są kafelki: Nauka (języki i kursy na dowolny temat), Cele, Zdrowie, Spokój (oddech i pięć zmysłów), Dziennik, Wspomnienia (wyszukiwarka i oś czasu), „Pomóż mi napisać”, Garderoba (ubrania za naukę i cele), Listy do siebie, Ulubione i Informacje. Charakter Luny i długość odpowiedzi ustawia się w Profilu. „Rok z Luną” pokazuje się sam od 20 grudnia 2027 r. (`shared/year.ts`); lokalnie można go obejrzeć wcześniej z `YEAR_PREVIEW=2026`.
 
 ## Uruchomienie
 

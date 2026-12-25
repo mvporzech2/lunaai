@@ -4,6 +4,8 @@ import type { Category, ChatMeta, Conversation, Gender, Me, Message, Person, Rel
 import type { Look } from "../shared/look.ts";
 import { addDays, diffDays, type Period } from "../shared/cycle.ts";
 import type { DayLog } from "../shared/log.ts";
+import { STYLE, type Style } from "../shared/keep.ts";
+import { seasonOf, wearNow, type Progress, type Wear } from "../shared/wardrobe.ts";
 
 // ---------- kolekcje ----------
 export type User = {
@@ -14,6 +16,7 @@ export type User = {
   pin?: { salt: string; hash: string; fails: number; until: Date | null };
   pin_reset?: { hash: string; until: Date; sent_at: Date };
   push_details?: boolean; reminded_on?: string;
+  style?: Style; wear?: Wear; /** Rekordy, dzięki którym zdobyte rzeczy z garderoby nie znikają. */ earned?: Partial<Progress>;
 };
 type Owned = { _id: string; user_id: string };
 export type SessionDoc = { _id: string; user_id: string; expires_at: Date; unlocked_until?: Date; challenge?: string };
@@ -28,7 +31,7 @@ type LogDoc = Owned & DayLog;
 let client: MongoClient | undefined, database: Db;
 /** Kolekcja dla modułów poza tym plikiem. Nowa kolekcja z danymi osoby musi trafić też na listę OWNED. */
 export const collection = <T extends Document>(name: string) => database.collection<T>(name);
-export const OWNED = ["conversations", "messages", "usage", "people", "facts", "periods", "day_logs", "moods", "dates", "follow_ups", "weeks", "push", "passkeys", "goals", "photos", "courses", "course_log", "learn_progress", "learn_stats"];
+export const OWNED = ["conversations", "messages", "usage", "people", "facts", "periods", "day_logs", "moods", "dates", "follow_ups", "weeks", "push", "passkeys", "goals", "photos", "courses", "course_log", "learn_progress", "learn_stats", "letters", "favorites", "team_members"];
 let users: Collection<User>, sessions: Collection<SessionDoc>, conversations: Collection<ConversationDoc>, messages: Collection<MessageDoc>,
   usage: Collection<UsageDoc>, people: Collection<PersonDoc>, facts: Collection<FactDoc>, periods: Collection<PeriodDoc>, logs: Collection<LogDoc>;
 
@@ -47,9 +50,11 @@ const INDEXES: [string, Record<string, 1 | -1>, CreateIndexesOptions?][] = [
   ["dates", { user_id: 1, key: 1 }, UNIQUE],
   ["follow_ups", { user_id: 1, key: 1 }, UNIQUE],
   ["weeks", { user_id: 1, week: 1 }, UNIQUE],
-  ["push", { user_id: 1 }], ["passkeys", { user_id: 1 }], ["goals", { user_id: 1 }], ["learn_stats", { user_id: 1 }],
+  ["push", { user_id: 1 }], ["passkeys", { user_id: 1 }], ["goals", { user_id: 1 }], ["learn_stats", { user_id: 1 }], ["letters", { user_id: 1, open_on: 1 }],
+  ["favorites", { user_id: 1, message_id: 1 }, UNIQUE],
+  ["team_members", { team: 1, seat: 1 }, UNIQUE], ["team_members", { team: 1, nick: 1 }, UNIQUE], ["teams", { expires_at: 1 }, EXPIRES],
   // Zdjęcia, kursy i ich postępy MongoDB kasuje sama po terminie.
-  ...["photos", "courses", "course_log", "learn_progress"].flatMap((name): [string, Record<string, 1>, CreateIndexesOptions?][] => [[name, { user_id: 1 }], [name, { expires_at: 1 }, EXPIRES]]),
+  ...["photos", "courses", "course_log", "learn_progress", "team_members"].flatMap((name): [string, Record<string, 1>, CreateIndexesOptions?][] => [[name, { user_id: 1 }], [name, { expires_at: 1 }, EXPIRES]]),
 ];
 
 /** Łączy z bazą i zakłada indeksy. Kolekcje MongoDB tworzy sam przy pierwszym zapisie. */
@@ -88,7 +93,7 @@ export const hasHealth = (u: User) => u.gender === "female" && u.health_tab;
 export const toMe = (u: User): Me => ({
   email: u.email, picture: u.picture, onboarded: !!u.consent_at, name: u.name, gender: u.gender, age: currentAge(u),
   height: u.height, relationship: u.relationship, look: u.look, minor: isMinor(u), hasHealth: hasHealth(u),
-  pin: !!u.pin, pushDetails: !!u.push_details,
+  pin: !!u.pin, pushDetails: !!u.push_details, style: { ...STYLE, ...u.style }, wear: wearNow(u.wear ?? {}, seasonOf(new Date().toISOString())),
 });
 
 export async function getUser(id: string): Promise<User> {

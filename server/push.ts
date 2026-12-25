@@ -50,11 +50,12 @@ export async function notify(uid: string, note: Note) {
 }
 /** Domyślnie powiadomienie nie zdradza treści, bo widać je na zablokowanym ekranie. */
 export function noteFor(cards: Card[], sunday: boolean, details: boolean): Note | null {
-  const order: Card["kind"][] = ["plan", "ask", "date", "period"];
+  const order: Card["kind"][] = ["year", "letter", "plan", "ask", "date", "period"];
   const card = [...cards].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0];
   if (!card && !sunday) return null;
-  const url = card ? (card.kind === "period" ? "/#zdrowie" : card.kind === "date" ? "/#informacje" : "/#rozmowa") : "/#dziennik";
+  const url = card ? (card.kind === "period" ? "/#zdrowie" : card.kind === "date" ? "/#informacje" : card.kind === "letter" ? "/#listy" : card.kind === "year" ? "/#rok" : "/#rozmowa") : "/#dziennik";
   const text = card ? card.text : "Twój tydzień w pigułce już czeka.";
+  if (card?.kind === "year") return { title: "Luna", body: "Twój rok z Luną jest gotowy. Zobacz, jaki był.", url };
   return { title: "Luna", body: details ? text : card ? "Mam dla Ciebie krótką wiadomość." : "Twój tydzień w pigułce już czeka.", url };
 }
 
@@ -71,7 +72,7 @@ export async function sendReminders(clock = warsaw()): Promise<number> {
   const one = async (id: string) => {
     const user = await users().findOneAndUpdate({ _id: id, consent_at: { $ne: null }, reminded_on: { $ne: today } }, { $set: { reminded_on: today } });
     if (!user) return;
-    const note = noteFor(await cardsFor(user, today), sunday, !!user.push_details);
+    const note = noteFor((await cardsFor(user, today)).filter((c) => !("day" in c) || c.day === today), sunday, !!user.push_details);
     if (!note) return;
     for (const s of await subs().find({ user_id: id }).toArray()) if (await send(s, note)) sent++;
   };

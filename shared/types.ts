@@ -1,4 +1,6 @@
 import type { Look } from "./look.ts";
+import type { Style } from "./keep.ts";
+import type { FullWear } from "./wardrobe.ts";
 
 export const GENDERS = { female: "Kobieta", male: "Mężczyzna", other: "Inna / nie podaję" } as const;
 export const RELATIONSHIPS = {
@@ -20,6 +22,7 @@ export type Me = {
   minor: boolean; hasHealth: boolean;
   /** Czy aplikacja jest zablokowana PIN-em i czy powiadomienia mogą pokazywać szczegóły. */
   pin: boolean; pushDetails: boolean;
+  style: Style; /** Rzeczy, które nosi Pluska. */ wear: FullWear;
 };
 export type Fact = { id: string; category: Category; label: string; value: string };
 export type Person = { id: string; name: string; relation: string; summary: string; facts: Fact[] };

@@ -9,8 +9,12 @@ import { api, message, today } from "./api.ts";
 import { GOAL_PIC } from "./Goals.tsx";
 import { warmInfo } from "./notes.ts";
 import { Orb, Page, useToast } from "./ui.tsx";
+import { Pluska } from "./Pluska.tsx";
+import type { ActId } from "./acts.ts";
 
-const TILES = [
+type Tile = { id: string; img?: string; /** Kafelek z Pluską zamiast zdjęcia. */ act?: ActId; title: string; text: string; size: string };
+const TILES: Tile[] = [
+  { id: "rok", act: "konfetti", title: "Rok z Luną", text: "Zobacz, jaki był", size: "full" },
   { id: "nauka", img: "nauka", title: "Nauka", text: "Języki i kursy na dowolny temat", size: "wide" },
   { id: "cele", img: "cele", title: "Cele", text: "Małe kroki, bez presji", size: "" },
   { id: "zdrowie", img: "zdrowie", title: "Zdrowie", text: "Kalendarz cyklu", size: "tall" },
@@ -18,9 +22,12 @@ const TILES = [
   { id: "dziennik", img: "dziennik", title: "Dziennik", text: "Nastrój i tydzień w pigułce", size: "wide" },
   { id: "wspomnienia", img: "czas", title: "Wspomnienia", text: "Szukaj i cofnij się w czasie", size: "" },
   { id: "pisanie", img: "pisanie", title: "Pomóż mi napisać", text: "Trudna wiadomość w trzech tonach", size: "" },
+  { id: "garderoba", act: "okulary", title: "Garderoba", text: "Nowe ubrania za naukę i cele", size: "wide" },
+  { id: "listy", act: "rysuje", title: "Listy do siebie", text: "Napisz dziś, otwórz za rok", size: "" },
+  { id: "ulubione", act: "serca", title: "Ulubione", text: "Zapisane słowa Luny", size: "" },
   { id: "informacje", img: "informacje", title: "Informacje", text: "Notatki, bliscy i Twoja postać", size: "wide" },
 ];
-export function MorePage({ me }: { me: Me }) {
+export function MorePage({ me, year }: { me: Me; year: number | null }) {
   // Informacje przygotowują się, gdy ktoś ogląda kafelki. Przy oszczędzaniu danych postać czeka na dotknięcie kafelka.
   useEffect(() => {
     warmInfo(me, false);
@@ -29,14 +36,14 @@ export function MorePage({ me }: { me: Me }) {
     return () => clearTimeout(t);
   }, []);
   const ready = (id: string) => { if (id === "informacje") warmInfo(me, true); };
-  const tiles = TILES.filter((t) => t.id !== "zdrowie" || me.hasHealth);
+  const tiles = TILES.filter((t) => (t.id !== "zdrowie" || me.hasHealth) && (t.id !== "rok" || year));
   return (
     <Page className="more">
       <h1>Inne</h1>
       <motion.nav className="tiles" data-health={me.hasHealth} aria-label="Pozostałe miejsca" initial="off" animate="on" variants={{ on: { transition: { staggerChildren: 0.055 } } }}>
         {tiles.map((t) => (
           <motion.a key={t.id} onPointerDown={() => ready(t.id)} onPointerEnter={() => ready(t.id)} href={`#${t.id}`} className={`tile ${t.size}`} variants={{ off: { opacity: 0, scale: 0.72, y: 34 }, on: { opacity: 1, scale: 1, y: 0, transition: { type: "spring", stiffness: 340, damping: 22 } } }}>
-            <img src={`/okladki/${t.img}.jpg`} alt="" draggable={false} /><span><b>{t.title}</b><small>{t.text}</small></span>
+            {t.act ? <i className="tile-art" aria-hidden="true"><Pluska size={150} act={t.act} /></i> : <img src={`/okladki/${t.img}.jpg`} alt="" draggable={false} />}<span><b>{t.title}</b><small>{t.text}</small></span>
           </motion.a>
         ))}
       </motion.nav>
